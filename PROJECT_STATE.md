@@ -397,3 +397,69 @@ main بقي عند 17c534106920c53547f72527ec2db8486245d7fa؛ لا يوجد دم
 - يجب أن تبقى عضوية المجموعة منفصلة عن عضوية التحدي. D-078 وD-079 يظلان مرجع تصميم المجموعة.
 - تم تسجيل القرارين في DECISIONS.md على فرع chore/professional-workspace-setup عبر commit 2994b4f8e916b0adbbb114ed98dadc62b5ad5756.
 - لم تُنشأ جداول أو migrations جديدة، ولم تتغير قاعدة Supabase أو main.
+
+
+## استعادة تنفيذية مؤكدة — 28 نوفمبر 2026، بعد PR #13
+
+هذه اللقطة أحدث من أي رؤوس أو حالات تاريخية مذكورة قبلها في هذا الملف.
+
+### المستودع وطلبات الدمج
+
+- `main`: ثابت عند `17c534106920c53547f72527ec2db8486245d7fa`. لم يُكتب عليه أي تغيير في هذه الدفعة.
+- PR #5: مفتوح / Draft؛ `feat/challenge-platform-foundation → main`؛ HEAD `8c3cb17666e004f84a80f0d9159affefd946d4ac`.
+- PR #6: مفتوح / Draft؛ `fix/challenge-security-scoring-integrity → feat/challenge-platform-foundation`؛ HEAD `70fde5176a4b323d577e9de1aec4714114dca405`.
+- PR #7: مفتوح / Ready for review؛ `chore/professional-workspace-setup → main`؛ HEAD قبل تحديث هذه اللقطة `524c49dc7a88edfb578c5d0a482b7f9d2d015c5c`. هذا التحديث سيضيف commit توثيقياً جديداً إلى الفرع نفسه.
+- PR #12: مفتوح / Draft؛ `feat/competitive-self-profile → fix/challenge-security-scoring-integrity`؛ HEAD `44241a13db986ab6047100b2deed63942c286751`.
+- PR #13: مفتوح / Draft / mergeable؛ `feat/social-relationships-privacy → feat/competitive-self-profile`؛ HEAD `e801e304dbdaddffcfe04961477a49864b2eed31`. PR #13 مبني مباشرة على HEAD الخاص بـPR #12، وليس على main.
+- لا يوجد دمج لأي من PRs المذكورة إلى main.
+
+### دفعة العلاقات الاجتماعية وخصوصية الملف — PR #13
+
+أُضيفت migration رقم 017:
+`20261128200000_social_relationships_and_profile_privacy.sql`
+
+وتشمل:
+- تفضيل `profile_visibility` بالقيم `public / friends / private` والافتراضي `private`.
+- فصل المتابعة الأحادية في `user_follows` عن طلبات الصداقة في `user_friend_requests` وعن الصداقة المتبادلة المقبولة في `user_friendships`.
+- RPC للتحكم في المتابعة والطلبات والقبول/الرفض والإلغاء وإزالة الصداقة وقراءة حالة العلاقة للطرف الحالي.
+- القبول لا ينفذه إلا المستلم، وتخزين الصداقة مرة واحدة بترتيب UUID ثابت.
+- RLS ومنح SELECT المقيّد للطرفين فقط؛ لا توجد كتابة مباشرة من أدوار المتصفح إلى جداول العلاقات.
+- دالتا تفويض داخليتان `are_users_friends` و`can_view_profile`، مع منع استدعائهما مباشرة من أدوار API. نطاق «الأصدقاء فقط» يعتمد الصداقة المقبولة لا مجرد المتابعة.
+
+### حدود PR #13
+
+- لا توجد بعد واجهة إعداد خصوصية الحساب.
+- لا توجد بعد دالة قراءة ملف عام/ملف صديق، ولا تُكشف بيانات الملف للآخرين بهذا PR.
+- صفحة `/profile` ما زالت تعرض ملف الحساب لنفس صاحبه فقط.
+- لذلك D-062 **منفذ جزئياً فقط**، ولا يصح اعتباره مكتملًا.
+- لا تتضمن هذه الدفعة نظام إشعارات لطلبات المتابعة/الصداقة؛ ربطها بمركز الإشعارات D-028 مهمة لاحقة.
+- لم تُنشأ جداول مجموعات، ولم يُنفذ شرط D-080؛ العتبة الرقمية للمستوى لم تعتمد بعد.
+
+### تحقق PR #13 على رأسه الحالي
+
+- Quality PR run `46179822690`: Success.
+- Quality push run `46179806278`: Success.
+- Playwright PR run `46179822658`: Success.
+- Playwright push run `46179806164`: Success.
+- PostgreSQL 17 المؤقت: طُبقت سلسلة migrations كاملة حتى 017، ثم نجحت اختبارات RLS/GRANT/RPC والعلاقات الاجتماعية. سجل CI: `PASS: isolated PostgreSQL migration and authorization integration tests`.
+- اختبارات قواعد الأعمال: 56/56 ناجحة.
+- `npm audit`: صفر ثغرات.
+- TypeScript: Success.
+- Next.js Production Build: Success.
+- Playwright smoke: 10/10 ناجحة، ولا تمثل اختبار قبول شامل أو اختبار هاتف فعلي.
+- Vercel Preview: Success؛ هذه معاينة وليست نشر Production.
+
+### قاعدة Supabase المستضافة
+
+- لم تُنفذ migration 017 على Supabase المستضافة.
+- وفق آخر تدقيق موثق، كانت قاعدة المشروع المستضافة تسجل 14 migration (001–014)؛ migrations 015 و016 و017 لم تُطبّق عليها في هذه الدفعة.
+- لم تُجرَ كتابة بيانات أو DDL على قاعدة Supabase المستضافة، ولم تُغيّر إعدادات Auth أو الخطط.
+- لا يزال تحديد البيئة المرتبطة بمتغيرات Vercel Production مطلوباً قبل أي ترحيل مستضاف، كما تظل الموافقة الصريحة شرطاً لأي تطبيق migration على قاعدة حية.
+
+### نقطة الاستمرار التالية
+
+1. مراجعة PR #13 على ضوء نجاح PostgreSQL/Quality/Playwright، ومعالجة أي ملاحظة تظهر من مراجعة الكود.
+2. استكمال D-062 في دفعة منفصلة: واجهة الخصوصية، read RPC محمية تستخدم `can_view_profile`، وتحديد ما يظهر في لوحة الترتيب عندما يكون الملف خاصاً أو للأصدقاء فقط.
+3. اختبار رفض طلب الصداقة وإلغائه، ثم القبول والقطع، بحسابات تطبيق مستقلة عندما تتوفر بيئة Supabase اختبارية.
+4. ربط إشعارات العلاقات بتفضيلات المستخدم وفق D-028.
+5. عدم دمج PRs أو تطبيق migration مستضافة دون موافقة صريحة.
