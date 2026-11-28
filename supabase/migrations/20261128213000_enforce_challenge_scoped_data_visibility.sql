@@ -7,7 +7,7 @@ create or replace function public.get_challenge_members(p_challenge_id uuid)
 returns table(user_id uuid,display_name text,avatar_url text,role text,permissions text[],joined_at timestamptz)
 language plpgsql stable security definer
 set search_path = ''
-as $
+as $members$
 declare
   v_can_manage_members boolean;
 begin
@@ -37,7 +37,7 @@ begin
     else 3 end,
     cm.created_at;
 end;
-$;
+$members$;
 
 create or replace function public.get_challenge_leaderboard(p_challenge_id uuid)
 returns table(
