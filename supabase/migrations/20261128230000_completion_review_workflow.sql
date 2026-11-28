@@ -156,49 +156,47 @@ DECLARE
   v_active_until date;
   v_review_required boolean;
 BEGIN
-  -- Validate participant identity/date only on a new submission. Review RPC
-  -- updates are performed by a different authorized reviewer and must not be
-  -- rejected as cross-user progress writes.
   IF TG_OP = 'INSERT' THEN
+    -- Validate participant identity/date and the challenge goal exactly when
+    -- the completion is submitted. Later rule edits must not block review of
+    -- a previously valid, frozen submission.
     PERFORM public.validate_user_day(new.challenge_id, new.user_id, new.log_date);
-  END IF;
 
-  SELECT
-    habit_row.is_fasting,
-    habit_row.habit_key,
-    habit_row.points,
-    habit_row.active_from,
-    habit_row.active_until,
-    challenge_row.require_completion_review
-  INTO
-    v_fasting, v_key, v_points, v_active_from, v_active_until, v_review_required
-  FROM public.habits AS habit_row
-  JOIN public.challenges AS challenge_row
-    ON challenge_row.id = habit_row.challenge_id
-  WHERE habit_row.id = new.habit_id
-    AND habit_row.challenge_id = new.challenge_id;
+    SELECT
+      habit_row.is_fasting,
+      habit_row.habit_key,
+      habit_row.points,
+      habit_row.active_from,
+      habit_row.active_until,
+      challenge_row.require_completion_review
+    INTO
+      v_fasting, v_key, v_points, v_active_from, v_active_until, v_review_required
+    FROM public.habits AS habit_row
+    JOIN public.challenges AS challenge_row
+      ON challenge_row.id = habit_row.challenge_id
+    WHERE habit_row.id = new.habit_id
+      AND habit_row.challenge_id = new.challenge_id;
 
-  IF v_key IS NULL THEN
-    RAISE EXCEPTION 'العادة غير مرتبطة بهذا التحدّي';
-  END IF;
+    IF v_key IS NULL THEN
+      RAISE EXCEPTION 'العادة غير مرتبطة بهذا التحدّي';
+    END IF;
 
-  IF new.log_date < v_active_from
-     OR (v_active_until IS NOT NULL AND new.log_date > v_active_until) THEN
-    RAISE EXCEPTION 'هذا الهدف غير متاح في التاريخ المحدد';
-  END IF;
+    IF new.log_date < v_active_from
+       OR (v_active_until IS NOT NULL AND new.log_date > v_active_until) THEN
+      RAISE EXCEPTION 'هذا الهدف غير متاح في التاريخ المحدد';
+    END IF;
 
-  IF v_fasting AND EXTRACT(ISODOW FROM new.log_date) NOT IN (1, 4) THEN
-    RAISE EXCEPTION 'هذا الهدف لا يمكن تسجيله إلا يوم الاثنين أو الخميس';
-  END IF;
+    IF v_fasting AND EXTRACT(ISODOW FROM new.log_date) NOT IN (1, 4) THEN
+      RAISE EXCEPTION 'هذا الهدف لا يمكن تسجيله إلا يوم الاثنين أو الخميس';
+    END IF;
 
-  IF v_key = 'chess' AND new.quantity NOT BETWEEN 1 AND 2 THEN
-    RAISE EXCEPTION 'عدد المباريات يجب أن يكون 1 أو 2';
-  END IF;
-  IF v_key <> 'chess' THEN
-    new.quantity := 1;
-  END IF;
+    IF v_key = 'chess' AND new.quantity NOT BETWEEN 1 AND 2 THEN
+      RAISE EXCEPTION 'عدد المباريات يجب أن يكون 1 أو 2';
+    END IF;
+    IF v_key <> 'chess' THEN
+      new.quantity := 1;
+    END IF;
 
-  IF TG_OP = 'INSERT' THEN
     new.points_awarded := v_points;
     new.reviewed_by := NULL;
     new.reviewed_at := NULL;
@@ -213,10 +211,16 @@ BEGIN
       new.review_status := 'approved';
     END IF;
   ELSE
-    -- Historical points/evidence are immutable. Only the guarded review RPC may
-    -- change pending -> approved/rejected and set reviewer metadata.
+    -- Preserve the identity, evidence and historical score. Review status can
+    -- move only through the guarded owner/delegate RPC.
+    new.challenge_id := old.challenge_id;
+    new.user_id := old.user_id;
+    new.habit_id := old.habit_id;
+    new.log_date := old.log_date;
+    new.quantity := old.quantity;
     new.points_awarded := old.points_awarded;
     new.evidence_note := old.evidence_note;
+
     IF COALESCE(pg_catalog.current_setting('challenge.review_rpc', true), '') = 'on' THEN
       IF old.review_status <> 'pending'
          OR new.review_status NOT IN ('approved', 'rejected')
