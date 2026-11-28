@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import Link from "next/link";
 import { Award, BarChart3, BookOpen, CalendarDays, CheckCircle2, Flame, Target, TrendingUp } from "lucide-react";
 import {
   Bar, BarChart, CartesianGrid, Line, LineChart, ResponsiveContainer,
@@ -285,14 +286,14 @@ export default function StatsPage() {
     </Card>
 
     <Card className="participant-compare">
-      <div className="section-heading"><div><h3>مقارنة المشاركين</h3><p>المؤشرات عامة ومجمّعة، ولا تعرض سجلات العادات اليومية للآخرين.</p></div></div>
+      <div className="section-heading"><div><h3>مقارنة المشاركين</h3><p>تظهر هوية المشارك ونقاطه وترتيبه داخل التحدّي. مؤشرات الأداء التفصيلية لا تظهر إلا لصاحبها أو لمدير مخوّل بعرض التحليلات.</p></div></div>
       {boardError ? <Notice tone="error">{boardError}</Notice> : board.length ? <div className="compare-rows">{board.map((entry) =>
         <div className="compare-row" key={entry.user_id}>
           <span className="compare-rank">{number(entry.competition_rank)}</span>
-          <strong>{entry.display_name}{entry.user_id === user?.id ? " · أنت" : ""}</strong>
+          <div className="avatar">{entry.avatar_url?<img src={entry.avatar_url} alt="" style={{width:"100%",height:"100%",objectFit:"cover",borderRadius:"inherit"}}/>:entry.display_name.slice(0,1)}</div>
+          <strong><Link href={`/u/${entry.user_id}`} style={{color:"inherit",textDecoration:"none"}}>{entry.display_name}{entry.user_id === user?.id ? " · أنت" : ""}</Link></strong>
           <span>{number(entry.points)} نقطة</span>
-          <span>{percent(entry.adherence_pct)} التزام</span>
-          <span>{number(entry.habits_done)} إنجاز</span>
+          {entry.adherence_pct!==null&&<><span>{percent(entry.adherence_pct)} التزام</span><span>{number(entry.habits_done??0)} إنجاز</span></>}
         </div>
       )}</div> : <p className="muted-line">لا توجد بيانات منافسة بعد.</p>}
     </Card>

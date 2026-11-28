@@ -124,7 +124,7 @@ export default function ProfilePage() {
               عضو منذ {formatArabicDate(user?.created_at || new Date().toISOString(), { day: "numeric", month: "long", year: "numeric" })}
             </p>
           </div>
-          <Link className="btn btn-secondary" href="/settings">تعديل بيانات الحساب</Link>
+          <div style={{display:"flex",gap:8,flexWrap:"wrap"}}><Link className="btn btn-secondary" href="/settings">تعديل بيانات الحساب</Link><Link className="btn btn-ghost" href={`/u/${user?.id}`}>معاينة الملف</Link></div>
         </div>
       </Card>
 
@@ -235,7 +235,7 @@ export default function ProfilePage() {
           <div>
             <strong>خصوصية الملف الشخصي</strong>
             <p style={{ margin: "5px 0 0", color: "var(--muted)", fontSize: 12, lineHeight: 1.8 }}>
-              هذه الصفحة تعرض بيانات حسابك لك فقط. صفحة الملف العام وخيارات الظهور للجميع أو للأصدقاء أو لصاحب الحساب لم تُفعّل بعد؛ لن نعرض بيانات الآخرين قبل تطبيق قرار الخصوصية D-062 في قاعدة البيانات والخادم.
+              تتحكم في ظهور ملفك من الإعدادات: للجميع أو للأصدقاء المقبولين أو لك وحدك. أما سجل التحديات الخاصة فلا يظهر للآخرين، ولا تكشف عضوية التحدي مذكرتك الشخصية أو بياناتك خارج نطاقه.
             </p>
           </div>
         </div>

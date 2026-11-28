@@ -2,6 +2,7 @@ export type Profile = {
   id: string;
   display_name: string;
   avatar_url: string | null;
+  profile_visibility: "public" | "friends" | "private";
 };
 
 export type Challenge = {
@@ -69,13 +70,13 @@ export type LeaderboardEntry = {
   display_name: string;
   avatar_url: string | null;
   points: number;
-  possible_points: number;
-  adherence_pct: number;
+  possible_points: number | null;
+  adherence_pct: number | null;
   competition_rank: number;
-  full_days: number;
-  habits_done: number;
-  pages_read: number;
-  best_streak: number;
+  full_days: number | null;
+  habits_done: number | null;
+  pages_read: number | null;
+  best_streak: number | null;
 };
 
 export type MyProgress = {
@@ -85,6 +86,24 @@ export type MyProgress = {
   pages_read: number;
   best_streak: number;
   achievements: { key: string; earned_at: string }[];
+};
+
+export type ProfileChallengeHistory = {
+  challenge_id: string;
+  challenge_title: string;
+  start_date: string;
+  end_date: string;
+  status: string;
+};
+
+export type VisibleProfile = {
+  user_id: string;
+  display_name: string;
+  avatar_url: string | null;
+  xp: number;
+  achievements: { key: string; earned_at: string }[];
+  awards: MyAward[];
+  challenge_history: ProfileChallengeHistory[];
 };
 
 export type ChallengePost = {

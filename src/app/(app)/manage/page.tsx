@@ -6,7 +6,8 @@ import { useApp } from "@/components/app-provider";
 import { Button, Card, Notice, PageTitle, LoadingState } from "@/components/ui";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 
-type MemberRow={user_id:string;display_name:string;avatar_url:string|null;role:"owner"|"moderator"|"assistant"|"member";permissions:string[];joined_at:string};
+type MemberRow={user_id:string;display_name:string;avatar_url:string|null;role:"owner"|"moderator"|"assistant"|"member"|null;permissions:string[]|null;joined_at:string};
+type MemberDraft={role:"owner"|"moderator"|"assistant"|"member";permissions:string[]};
 type JoinRequest={id:string;user_id:string;display_name:string;message:string;status:string;created_at:string};
 type GoalDraft={name:string;description:string;points:number;is_required:boolean;is_active:boolean};
 const permissions=[["manage_members","إدارة المشاركين"],["manage_rules","تعديل القواعد والأهداف"],["manage_join_requests","مراجعة طلبات الانضمام"],["moderate_posts","إدارة المنشورات والتعليقات"],["publish_posts","نشر الإعلانات الرسمية"],["complete_challenge","إنهاء التحدّي واعتماد النتائج"],["archive_challenge","أرشفة التحدّي"]];
@@ -24,7 +25,7 @@ export default function ManagePage(){
   const canRequests=isOwner||membership?.permissions.includes("manage_join_requests");
   const [members,setMembers]=useState<MemberRow[]>([]);
   const [requests,setRequests]=useState<JoinRequest[]>([]);
-  const [memberDrafts,setMemberDrafts]=useState<Record<string,{role:MemberRow["role"];permissions:string[]}>>({});
+  const [memberDrafts,setMemberDrafts]=useState<Record<string,MemberDraft>>({});
   const [goalDrafts,setGoalDrafts]=useState<Record<string,GoalDraft>>({});
   const [goal,setGoal]=useState<GoalDraft>(emptyGoal);
   const [title,setTitle]=useState("");
@@ -65,8 +66,8 @@ export default function ManagePage(){
         if(requestResult.error)throw requestResult.error;
         const memberRows=(memberResult.data||[]) as MemberRow[];
         setMembers(memberRows);
-        const drafts:Record<string,{role:MemberRow["role"];permissions:string[]}>={};
-        memberRows.forEach(m=>drafts[m.user_id]={role:m.role,permissions:m.permissions||[]});
+        const drafts:Record<string,MemberDraft>={};
+        memberRows.forEach(m=>drafts[m.user_id]={role:m.role??"member",permissions:m.permissions??[]});
         setMemberDrafts(drafts);
         setRequests(canRequests?(requestResult.data||[]) as JoinRequest[]:[]);
       } catch(cause) {
@@ -164,7 +165,7 @@ export default function ManagePage(){
   };
 
   const patchGoal=(id:string,patch:Partial<GoalDraft>)=>setGoalDrafts(prev=>({...prev,[id]:{...prev[id],...patch}}));
-  const patchMember=(id:string,patch:Partial<{role:MemberRow["role"];permissions:string[]}>)=>setMemberDrafts(prev=>({...prev,[id]:{...prev[id],...patch}}));
+  const patchMember=(id:string,patch:Partial<MemberDraft>)=>setMemberDrafts(prev=>({...prev,[id]:{...prev[id],...patch}}));
 
   if(!challenge)return <LoadingState label="جارٍ تحميل التحدّي…"/>;
   return <div>
@@ -224,15 +225,15 @@ export default function ManagePage(){
     <Card style={{marginTop:14}}>
       <div className="settings-heading"><Users/><div><h3>المشاركون والصلاحيات</h3><p>تعيين مشرفين ومساعدين وتوزيع الصلاحيات حسب الحاجة.</p></div></div>
       {loading?<LoadingState/>:members.map(m=>{
-        const d=memberDrafts[m.user_id]||{role:m.role,permissions:m.permissions||[]};
+        const d=memberDrafts[m.user_id]||{role:m.role??"member",permissions:m.permissions??[]};
         const isOwner=m.role==="owner";
         return <div key={m.user_id} style={{borderTop:"1px solid var(--line)",padding:"13px 0",display:"grid",gap:9}}>
           <div style={{display:"flex",justifyContent:"space-between",gap:12,flexWrap:"wrap"}}>
-            <div><strong>{m.display_name}</strong><small style={{display:"block",color:"var(--muted)",fontSize:10}}>{isOwner?"مالك التحدّي":m.user_id===user?.id?"أنت":m.role}</small></div>
+            <div><strong>{m.display_name}</strong><small style={{display:"block",color:"var(--muted)",fontSize:10}}>{isOwner?"مالك التحدّي":m.user_id===user?.id?"أنت":m.role??"مشارك"}</small></div>
             {!isOwner&&(canAssign||(canMembers&&m.role==="member"))&&<Button variant="ghost" onClick={()=>removeMember(m.user_id)} busy={busy===m.user_id}><UserMinus size={14}/> إزالة</Button>}
           </div>
           {canAssign&&!isOwner&&<>
-            <label>الدور<select className="text-input" value={d.role} onChange={e=>patchMember(m.user_id,{role:e.target.value as MemberRow["role"]})}><option value="member">مشارك</option><option value="assistant">مساعد</option><option value="moderator">مشرف</option></select></label>
+            <label>الدور<select className="text-input" value={d.role} onChange={e=>patchMember(m.user_id,{role:e.target.value as MemberDraft["role"]})}><option value="member">مشارك</option><option value="assistant">مساعد</option><option value="moderator">مشرف</option></select></label>
             <div className="settings-grid" style={{gridTemplateColumns:"repeat(auto-fit,minmax(180px,1fr))"}}>
               {permissions.map(([key,label])=><label className="checkbox-label" key={key}><input type="checkbox" checked={d.permissions.includes(key)} onChange={e=>patchMember(m.user_id,{permissions:e.target.checked?[...d.permissions,key]:d.permissions.filter(x=>x!==key)})}/>{label}</label>)}
             </div>

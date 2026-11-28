@@ -46,6 +46,7 @@ BEGIN
       ON namespace_row.oid = proc_row.pronamespace
     WHERE namespace_row.nspname = 'public'
       AND proc_row.prosecdef
+      AND proc_row.proname <> 'get_visible_profile'
   LOOP
     IF pg_catalog.has_function_privilege('anon', function_row.oid, 'EXECUTE') THEN
       RAISE EXCEPTION 'anon/PUBLIC can execute SECURITY DEFINER function %', function_row.signature;
@@ -694,6 +695,631 @@ BEGIN
 END;
 $xp_self$;
 COMMIT;
+
+-- D-081: follows are directional; friendship is mutual and requires acceptance.
+BEGIN;
+SET LOCAL ROLE authenticated;
+SELECT pg_catalog.set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-000000000001', true);
+SELECT public.follow_user('00000000-0000-0000-0000-000000000004'::uuid);
+SELECT public.follow_user('00000000-0000-0000-0000-000000000004'::uuid);
+SELECT public.test_expect_sqlstate(
+ 'SELECT public.follow_user(''00000000-0000-0000-0000-000000000001''::uuid)',
+ ARRAY['P0001']::text[]
+);
+SELECT public.test_expect_sqlstate(
+ 'INSERT INTO public.user_follows (follower_id, followed_id) VALUES (''00000000-0000-0000-0000-000000000001''::uuid, ''00000000-0000-0000-0000-000000000005''::uuid)',
+ ARRAY['42501']::text[]
+);
+SELECT public.send_friend_request('00000000-0000-0000-0000-000000000004'::uuid) AS social_request_id
+\gset
+SELECT public.test_expect_sqlstate(
+ 'SELECT public.send_friend_request(''00000000-0000-0000-0000-000000000004''::uuid)',
+ ARRAY['P0001']::text[]
+);
+COMMIT;
+
+-- Unrelated users cannot inspect or process another pair's request.
+BEGIN;
+SET LOCAL ROLE authenticated;
+SELECT pg_catalog.set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-000000000005', true);
+SELECT public.test_expect_sqlstate(
+ pg_catalog.format('SELECT public.respond_friend_request(%L::uuid, true)', :'social_request_id'),
+ ARRAY['P0001']::text[]
+);
+DO $social_request_isolation$
+DECLARE v_rows integer;
+BEGIN
+ SELECT COUNT(*) INTO v_rows FROM public.user_friend_requests
+ WHERE requester_id='00000000-0000-0000-0000-000000000001'
+   AND recipient_id='00000000-0000-0000-0000-000000000004';
+ IF v_rows <> 0 THEN RAISE EXCEPTION 'Unrelated account read another pair''s friend request'; END IF;
+END;
+$social_request_isolation$;
+COMMIT;
+
+-- Only the request recipient can accept; the stored friendship is canonical.
+BEGIN;
+SET LOCAL ROLE authenticated;
+SELECT pg_catalog.set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-000000000004', true);
+SELECT public.respond_friend_request(:'social_request_id'::uuid, true);
+DO $social_acceptance$
+DECLARE v_relationship record; v_rows integer;
+BEGIN
+ SELECT * INTO v_relationship FROM public.get_social_relationship('00000000-0000-0000-0000-000000000001'::uuid);
+ IF NOT v_relationship.are_friends OR NOT v_relationship.is_followed_by THEN
+   RAISE EXCEPTION 'Accepted friendship or independent follow state was not recorded';
+ END IF;
+ SELECT COUNT(*) INTO v_rows FROM public.user_friendships
+ WHERE user_low_id='00000000-0000-0000-0000-000000000001'
+   AND user_high_id='00000000-0000-0000-0000-000000000004';
+ IF v_rows <> 1 THEN RAISE EXCEPTION 'Friendship was not stored once'; END IF;
+END;
+$social_acceptance$;
+SELECT public.test_expect_sqlstate(
+ 'SELECT public.send_friend_request(''00000000-0000-0000-0000-000000000001''::uuid)',
+ ARRAY['P0001']::text[]
+);
+COMMIT;
+
+-- Owner-controlled visibility. Friends-only is an accepted mutual friendship.
+BEGIN;
+SET LOCAL ROLE authenticated;
+SELECT pg_catalog.set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-000000000001', true);
+UPDATE public.profiles SET profile_visibility='friends'
+WHERE id='00000000-0000-0000-0000-000000000001';
+SELECT public.test_expect_sqlstate(
+ 'UPDATE public.profiles SET profile_visibility = ''invalid'' WHERE id = ''00000000-0000-0000-0000-000000000001''',
+ ARRAY['23514']::text[]
+);
+DO $profile_visibility_owner_only$
+DECLARE v_rows integer;
+BEGIN
+ UPDATE public.profiles SET profile_visibility='public'
+ WHERE id='00000000-0000-0000-0000-000000000004';
+ GET DIAGNOSTICS v_rows=ROW_COUNT;
+ IF v_rows <> 0 THEN RAISE EXCEPTION 'A user changed another account''s profile visibility'; END IF;
+END;
+$profile_visibility_owner_only$;
+COMMIT;
+
+-- Direct profiles table reads must honor D-062, even for users in the same challenge.
+-- The existing challenge-member identity/leaderboard RPCs remain a separate,
+-- challenge-scoped product surface pending the visibility-scope decision.
+BEGIN;
+SET LOCAL ROLE authenticated;
+SELECT pg_catalog.set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-000000000004', true);
+DO $friend_profile_row_access$
+DECLARE v_rows integer;
+BEGIN
+ SELECT COUNT(*) INTO v_rows FROM public.profiles
+ WHERE id='00000000-0000-0000-0000-000000000001';
+ IF v_rows <> 1 THEN RAISE EXCEPTION 'Accepted friend could not read a friends-only profile row'; END IF;
+END;
+$friend_profile_row_access$;
+COMMIT;
+
+BEGIN;
+SET LOCAL ROLE authenticated;
+SELECT pg_catalog.set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-000000000005', true);
+SELECT public.follow_user('00000000-0000-0000-0000-000000000001'::uuid);
+DO $follower_profile_row_denied$
+DECLARE v_rows integer;
+BEGIN
+ SELECT COUNT(*) INTO v_rows FROM public.profiles
+ WHERE id='00000000-0000-0000-0000-000000000001';
+ IF v_rows <> 0 THEN RAISE EXCEPTION 'One-way follower read a friends-only profile row'; END IF;
+END;
+$follower_profile_row_denied$;
+COMMIT;
+
+
+
+SELECT pg_catalog.set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-000000000004', false);
+DO $friend_can_view$
+BEGIN
+ IF NOT public.can_view_profile('00000000-0000-0000-0000-000000000001'::uuid) THEN
+   RAISE EXCEPTION 'Accepted friend could not view friends-only profile';
+ END IF;
+END;
+$friend_can_view$;
+SELECT pg_catalog.set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-000000000005', false);
+DO $non_friend_cannot_view$
+BEGIN
+ IF public.can_view_profile('00000000-0000-0000-0000-000000000001'::uuid) THEN
+   RAISE EXCEPTION 'Non-friend could view friends-only profile';
+ END IF;
+END;
+$non_friend_cannot_view$;
+SELECT pg_catalog.set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-000000000001', false);
+DO $owner_can_view$
+BEGIN
+ IF NOT public.can_view_profile('00000000-0000-0000-0000-000000000001'::uuid) THEN
+   RAISE EXCEPTION 'Owner could not view own private profile';
+ END IF;
+END;
+$owner_can_view$;
+
+-- Removing friendship does not remove a separate follow relationship.
+BEGIN;
+SET LOCAL ROLE authenticated;
+SELECT pg_catalog.set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-000000000004', true);
+SELECT public.remove_friend('00000000-0000-0000-0000-000000000001'::uuid);
+DO $after_unfriend$
+DECLARE v_relationship record;
+BEGIN
+ SELECT * INTO v_relationship FROM public.get_social_relationship('00000000-0000-0000-0000-000000000001'::uuid);
+ IF v_relationship.are_friends OR NOT v_relationship.is_followed_by THEN
+   RAISE EXCEPTION 'Unfriending changed the independent follow relationship';
+ END IF;
+END;
+$after_unfriend$;
+DO $profile_row_hidden_after_unfriend$
+DECLARE v_rows integer;
+BEGIN
+ SELECT COUNT(*) INTO v_rows FROM public.profiles
+ WHERE id='00000000-0000-0000-0000-000000000001';
+ IF v_rows <> 0 THEN RAISE EXCEPTION 'Removed friend retained direct profile-row access'; END IF;
+END;
+$profile_row_hidden_after_unfriend$;
+
+COMMIT;
+SELECT pg_catalog.set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-000000000004', false);
+DO $removed_friend_cannot_view$
+BEGIN
+ IF public.can_view_profile('00000000-0000-0000-0000-000000000001'::uuid) THEN
+   RAISE EXCEPTION 'Removed friend retained friends-only profile access';
+ END IF;
+END;
+$removed_friend_cannot_view$;
+
+BEGIN;
+SET LOCAL ROLE authenticated;
+SELECT pg_catalog.set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-000000000001', true);
+SELECT public.unfollow_user('00000000-0000-0000-0000-000000000004'::uuid);
+UPDATE public.profiles SET profile_visibility='public'
+WHERE id='00000000-0000-0000-0000-000000000001';
+COMMIT;
+SELECT pg_catalog.set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-000000000005', false);
+DO $public_profile_access$
+BEGIN
+ IF NOT public.can_view_profile('00000000-0000-0000-0000-000000000001'::uuid) THEN
+   RAISE EXCEPTION 'Public profile was not visible to an unrelated signed-in user';
+ END IF;
+END;
+$public_profile_access$; 
+BEGIN;
+SET LOCAL ROLE authenticated;
+SELECT pg_catalog.set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-000000000005', true);
+DO $public_profile_row_access$
+DECLARE v_rows integer;
+BEGIN
+ SELECT COUNT(*) INTO v_rows FROM public.profiles
+ WHERE id='00000000-0000-0000-0000-000000000001';
+ IF v_rows <> 1 THEN RAISE EXCEPTION 'Public profile row was not visible'; END IF;
+END;
+$public_profile_row_access$;
+COMMIT;
+
+
+-- Request owners can cancel; recipients can decline; third parties cannot cancel.
+BEGIN;
+SET LOCAL ROLE authenticated;
+SELECT pg_catalog.set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-000000000002', true);
+SELECT public.send_friend_request('00000000-0000-0000-0000-000000000005'::uuid) AS cancel_request_id
+\gset
+SELECT public.cancel_friend_request(:'cancel_request_id'::uuid);
+DO $cancelled_request_state$
+DECLARE v_rows integer;
+BEGIN
+ SELECT COUNT(*) INTO v_rows
+ FROM public.user_friend_requests
+ WHERE requester_id='00000000-0000-0000-0000-000000000002'
+   AND recipient_id='00000000-0000-0000-0000-000000000005'
+   AND status='canceled' AND responded_at IS NOT NULL;
+ IF v_rows <> 1 THEN RAISE EXCEPTION 'Requester cancellation was not persisted'; END IF;
+END;
+$cancelled_request_state$;
+COMMIT;
+
+BEGIN;
+SET LOCAL ROLE authenticated;
+SELECT pg_catalog.set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-000000000002', true);
+SELECT public.send_friend_request('00000000-0000-0000-0000-000000000005'::uuid) AS decline_request_id
+\gset
+COMMIT;
+
+BEGIN;
+SET LOCAL ROLE authenticated;
+SELECT pg_catalog.set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-000000000001', true);
+SELECT public.test_expect_sqlstate(
+ pg_catalog.format('SELECT public.cancel_friend_request(%L::uuid)', :'decline_request_id'),
+ ARRAY['P0001']::text[]
+);
+COMMIT;
+
+BEGIN;
+SET LOCAL ROLE authenticated;
+SELECT pg_catalog.set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-000000000005', true);
+SELECT public.respond_friend_request(:'decline_request_id'::uuid, false);
+DO $declined_request_state$
+DECLARE v_rows integer;
+BEGIN
+ SELECT COUNT(*) INTO v_rows
+ FROM public.user_friend_requests
+ WHERE requester_id='00000000-0000-0000-0000-000000000002'
+   AND recipient_id='00000000-0000-0000-0000-000000000005'
+   AND status='declined' AND responded_at IS NOT NULL;
+ IF v_rows <> 1 THEN RAISE EXCEPTION 'Recipient rejection was not persisted'; END IF;
+ SELECT COUNT(*) INTO v_rows
+ FROM public.user_friendships
+ WHERE user_low_id='00000000-0000-0000-0000-000000000002'
+   AND user_high_id='00000000-0000-0000-0000-000000000005';
+ IF v_rows <> 0 THEN RAISE EXCEPTION 'Declining a request created a friendship'; END IF;
+END;
+$declined_request_state$;
+COMMIT;
+
+-- D-082: regular challenge members see identity and points, not peer analytics
+-- or administrative role/permission metadata.
+BEGIN;
+SET LOCAL ROLE authenticated;
+SELECT pg_catalog.set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-000000000004', true);
+DO $member_competition_scope$
+DECLARE
+  v_role text;
+  v_permissions text[];
+  v_points integer;
+  v_possible integer;
+  v_adherence numeric;
+  v_full_days integer;
+  v_habits_done integer;
+  v_pages integer;
+  v_streak integer;
+BEGIN
+  SELECT role, permissions INTO v_role, v_permissions
+  FROM public.get_challenge_members('10000000-0000-0000-0000-000000000001'::uuid)
+  WHERE user_id = '00000000-0000-0000-0000-000000000001';
+
+  IF v_role IS NOT NULL OR v_permissions IS NOT NULL THEN
+    RAISE EXCEPTION 'Ordinary member received another participant role or permissions';
+  END IF;
+
+  SELECT points, possible_points, adherence_pct, full_days, habits_done, pages_read, best_streak
+  INTO v_points, v_possible, v_adherence, v_full_days, v_habits_done, v_pages, v_streak
+  FROM public.get_challenge_leaderboard('10000000-0000-0000-0000-000000000001'::uuid)
+  WHERE user_id = '00000000-0000-0000-0000-000000000001';
+
+  IF v_points IS NULL THEN
+    RAISE EXCEPTION 'Ordinary member could not see a peer competition score';
+  END IF;
+  IF v_possible IS NOT NULL OR v_adherence IS NOT NULL OR v_full_days IS NOT NULL
+    OR v_habits_done IS NOT NULL OR v_pages IS NOT NULL OR v_streak IS NOT NULL THEN
+    RAISE EXCEPTION 'Ordinary member received detailed peer analytics';
+  END IF;
+
+  SELECT possible_points, adherence_pct, full_days, habits_done, pages_read, best_streak
+  INTO v_possible, v_adherence, v_full_days, v_habits_done, v_pages, v_streak
+  FROM public.get_challenge_leaderboard('10000000-0000-0000-0000-000000000001'::uuid)
+  WHERE user_id = '00000000-0000-0000-0000-000000000004';
+
+  IF v_possible IS NULL OR v_adherence IS NULL OR v_full_days IS NULL
+    OR v_habits_done IS NULL OR v_pages IS NULL OR v_streak IS NULL THEN
+    RAISE EXCEPTION 'Participant could not see their own detailed competition metrics';
+  END IF;
+  IF v_habits_done <> 1 THEN
+    RAISE EXCEPTION 'Leaderboard habits_done must count completion rows, not awarded points';
+  END IF;
+END;
+$member_competition_scope$;
+COMMIT;
+
+-- The owner has implicit member-management and analytics permissions.
+BEGIN;
+SET LOCAL ROLE authenticated;
+SELECT pg_catalog.set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-000000000001', true);
+DO $owner_competition_scope$
+DECLARE
+  v_role text;
+  v_permissions text[];
+  v_possible integer;
+  v_adherence numeric;
+BEGIN
+  SELECT role, permissions INTO v_role, v_permissions
+  FROM public.get_challenge_members('10000000-0000-0000-0000-000000000001'::uuid)
+  WHERE user_id = '00000000-0000-0000-0000-000000000002';
+
+  IF v_role <> 'assistant' OR NOT ('manage_rules' = ANY(v_permissions)) THEN
+    RAISE EXCEPTION 'Challenge owner could not inspect delegated role and permissions';
+  END IF;
+
+  SELECT possible_points, adherence_pct INTO v_possible, v_adherence
+  FROM public.get_challenge_leaderboard('10000000-0000-0000-0000-000000000001'::uuid)
+  WHERE user_id = '00000000-0000-0000-0000-000000000004';
+
+  IF v_possible IS NULL OR v_adherence IS NULL THEN
+    RAISE EXCEPTION 'Challenge owner could not inspect participant analytics';
+  END IF;
+END;
+$owner_competition_scope$;
+COMMIT;
+
+-- Member-management and analytics are independent delegated permissions.
+BEGIN;
+SET LOCAL ROLE authenticated;
+SELECT pg_catalog.set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-000000000001', true);
+SELECT public.set_challenge_member_access(
+  '10000000-0000-0000-0000-000000000001'::uuid,
+  '00000000-0000-0000-0000-000000000002'::uuid,
+  'assistant',
+  ARRAY['manage_rules', 'manage_join_requests', 'manage_members']::text[]
+);
+COMMIT;
+
+BEGIN;
+SET LOCAL ROLE authenticated;
+SELECT pg_catalog.set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-000000000002', true);
+DO $delegated_member_management_scope$
+DECLARE
+  v_role text;
+  v_permissions text[];
+  v_possible integer;
+BEGIN
+  SELECT role, permissions INTO v_role, v_permissions
+  FROM public.get_challenge_members('10000000-0000-0000-0000-000000000001'::uuid)
+  WHERE user_id = '00000000-0000-0000-0000-000000000003';
+
+  IF v_role <> 'moderator' OR NOT ('moderate_posts' = ANY(v_permissions)) THEN
+    RAISE EXCEPTION 'Delegated member manager could not inspect member roles and permissions';
+  END IF;
+
+  SELECT possible_points INTO v_possible
+  FROM public.get_challenge_leaderboard('10000000-0000-0000-0000-000000000001'::uuid)
+  WHERE user_id = '00000000-0000-0000-0000-000000000004';
+
+  IF v_possible IS NOT NULL THEN
+    RAISE EXCEPTION 'Member-management permission incorrectly granted analytics access';
+  END IF;
+END;
+$delegated_member_management_scope$;
+COMMIT;
+
+BEGIN;
+SET LOCAL ROLE authenticated;
+SELECT pg_catalog.set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-000000000001', true);
+SELECT public.set_challenge_member_access(
+  '10000000-0000-0000-0000-000000000001'::uuid,
+  '00000000-0000-0000-0000-000000000002'::uuid,
+  'assistant',
+  ARRAY['manage_rules', 'manage_join_requests', 'manage_members', 'view_analytics']::text[]
+);
+COMMIT;
+
+BEGIN;
+SET LOCAL ROLE authenticated;
+SELECT pg_catalog.set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-000000000002', true);
+DO $delegated_analytics_scope$
+DECLARE
+  v_possible integer;
+  v_adherence numeric;
+  v_pages integer;
+BEGIN
+  SELECT possible_points, adherence_pct, pages_read
+  INTO v_possible, v_adherence, v_pages
+  FROM public.get_challenge_leaderboard('10000000-0000-0000-0000-000000000001'::uuid)
+  WHERE user_id = '00000000-0000-0000-0000-000000000004';
+
+  IF v_possible IS NULL OR v_adherence IS NULL OR v_pages IS NULL THEN
+    RAISE EXCEPTION 'Delegated analytics manager could not inspect peer analytics';
+  END IF;
+END;
+$delegated_analytics_scope$;
+COMMIT;
+
+-- D-062: profile visibility applies to anon/public, accepted friends and private owners.
+-- Public-profile RPC returns only the target's own profile information and
+-- excludes history/awards from private challenges for other viewers.
+DELETE FROM public.user_friendships
+WHERE user_low_id = '00000000-0000-0000-0000-000000000001'
+  AND user_high_id IN ('00000000-0000-0000-0000-000000000004'::uuid,
+                       '00000000-0000-0000-0000-000000000005'::uuid);
+DELETE FROM public.user_friend_requests
+WHERE (requester_id = '00000000-0000-0000-0000-000000000001'
+       AND recipient_id IN ('00000000-0000-0000-0000-000000000004'::uuid,
+                            '00000000-0000-0000-0000-000000000005'::uuid))
+   OR (recipient_id = '00000000-0000-0000-0000-000000000001'
+       AND requester_id IN ('00000000-0000-0000-0000-000000000004'::uuid,
+                            '00000000-0000-0000-0000-000000000005'::uuid));
+DELETE FROM public.user_follows
+WHERE follower_id IN ('00000000-0000-0000-0000-000000000004'::uuid,
+                     '00000000-0000-0000-0000-000000000005'::uuid)
+  AND followed_id = '00000000-0000-0000-0000-000000000001';
+
+BEGIN;
+SET LOCAL ROLE authenticated;
+SELECT pg_catalog.set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-000000000001', true);
+UPDATE public.profiles SET profile_visibility = 'public'
+WHERE id = '00000000-0000-0000-0000-000000000001';
+COMMIT;
+
+BEGIN;
+SET LOCAL ROLE anon;
+SELECT pg_catalog.set_config('request.jwt.claim.sub', '', true);
+DO $public_profile_visibility$
+DECLARE
+  v_count integer;
+  v_history jsonb;
+  v_xp integer;
+BEGIN
+  SELECT count(*) INTO v_count
+  FROM public.get_visible_profile('00000000-0000-0000-0000-000000000001'::uuid);
+
+  SELECT challenge_history, xp INTO v_history, v_xp
+  FROM public.get_visible_profile('00000000-0000-0000-0000-000000000001'::uuid);
+
+  IF v_count <> 1 THEN
+    RAISE EXCEPTION 'Anonymous viewer could not read a public profile through its RPC';
+  END IF;
+  IF v_history IS NULL OR jsonb_array_length(v_history) <> 1 THEN
+    RAISE EXCEPTION 'Public profile history exposed a private challenge or omitted the public challenge';
+  END IF;
+  IF v_history::text LIKE '%10000000-0000-0000-0000-000000000002%' THEN
+    RAISE EXCEPTION 'Public profile exposed participation in a private challenge';
+  END IF;
+  IF v_xp IS NULL THEN
+    RAISE EXCEPTION 'Public profile omitted the XP total';
+  END IF;
+END;
+$public_profile_visibility$;
+COMMIT;
+
+BEGIN;
+SET LOCAL ROLE authenticated;
+SELECT pg_catalog.set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-000000000001', true);
+UPDATE public.profiles SET profile_visibility = 'friends'
+WHERE id = '00000000-0000-0000-0000-000000000001';
+SELECT public.send_friend_request('00000000-0000-0000-0000-000000000004'::uuid);
+COMMIT;
+
+BEGIN;
+SET LOCAL ROLE authenticated;
+SELECT pg_catalog.set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-000000000004', true);
+DO $accept_profile_friend$
+DECLARE
+  v_request_id uuid;
+BEGIN
+  SELECT id INTO v_request_id
+  FROM public.user_friend_requests
+  WHERE requester_id = '00000000-0000-0000-0000-000000000001'
+    AND recipient_id = '00000000-0000-0000-0000-000000000004'
+    AND status = 'pending';
+  IF v_request_id IS NULL THEN
+    RAISE EXCEPTION 'Profile privacy fixture friend request was not created';
+  END IF;
+  PERFORM public.respond_friend_request(v_request_id, true);
+END;
+$accept_profile_friend$;
+COMMIT;
+
+BEGIN;
+SET LOCAL ROLE authenticated;
+SELECT pg_catalog.set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-000000000005', true);
+SELECT public.follow_user('00000000-0000-0000-0000-000000000001'::uuid);
+COMMIT;
+
+BEGIN;
+SET LOCAL ROLE authenticated;
+SELECT pg_catalog.set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-000000000004', true);
+DO $accepted_friend_profile$
+DECLARE v_count integer;
+BEGIN
+  SELECT count(*) INTO v_count
+  FROM public.get_visible_profile('00000000-0000-0000-0000-000000000001'::uuid);
+  IF v_count <> 1 THEN
+    RAISE EXCEPTION 'Accepted friend could not read a friends-only profile';
+  END IF;
+END;
+$accepted_friend_profile$;
+COMMIT;
+
+BEGIN;
+SET LOCAL ROLE authenticated;
+SELECT pg_catalog.set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-000000000005', true);
+DO $follower_not_friend_profile$
+DECLARE v_count integer;
+BEGIN
+  SELECT count(*) INTO v_count
+  FROM public.get_visible_profile('00000000-0000-0000-0000-000000000001'::uuid);
+  IF v_count <> 0 THEN
+    RAISE EXCEPTION 'One-way follower could read a friends-only profile';
+  END IF;
+END;
+$follower_not_friend_profile$;
+COMMIT;
+
+BEGIN;
+SET LOCAL ROLE authenticated;
+SELECT pg_catalog.set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-000000000001', true);
+SELECT public.remove_friend('00000000-0000-0000-0000-000000000004'::uuid);
+UPDATE public.profiles SET profile_visibility = 'private'
+WHERE id = '00000000-0000-0000-0000-000000000001';
+COMMIT;
+
+BEGIN;
+SET LOCAL ROLE authenticated;
+SELECT pg_catalog.set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-000000000004', true);
+DO $removed_friend_profile$
+DECLARE v_count integer;
+BEGIN
+  SELECT count(*) INTO v_count
+  FROM public.get_visible_profile('00000000-0000-0000-0000-000000000001'::uuid);
+  IF v_count <> 0 THEN
+    RAISE EXCEPTION 'Removed friend retained access to a private profile';
+  END IF;
+END;
+$removed_friend_profile$;
+COMMIT;
+
+BEGIN;
+SET LOCAL ROLE authenticated;
+SELECT pg_catalog.set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-000000000001', true);
+DO $private_profile_owner$
+DECLARE v_count integer;
+BEGIN
+  SELECT count(*) INTO v_count
+  FROM public.get_visible_profile('00000000-0000-0000-0000-000000000001'::uuid);
+  IF v_count <> 1 THEN
+    RAISE EXCEPTION 'Profile owner cannot read their own private profile';
+  END IF;
+END;
+$private_profile_owner$;
+COMMIT;
+
+BEGIN;
+SET LOCAL ROLE anon;
+SELECT pg_catalog.set_config('request.jwt.claim.sub', '', true);
+DO $private_profile_anonymous$
+DECLARE v_count integer;
+BEGIN
+  SELECT count(*) INTO v_count
+  FROM public.get_visible_profile('00000000-0000-0000-0000-000000000001'::uuid);
+  IF v_count <> 0 THEN
+    RAISE EXCEPTION 'Anonymous viewer read a private profile';
+  END IF;
+END;
+$private_profile_anonymous$;
+COMMIT;
+
+DO $social_acl$
+BEGIN
+ IF pg_catalog.has_function_privilege('anon','public.follow_user(uuid)','EXECUTE')
+    OR pg_catalog.has_function_privilege('anon','public.send_friend_request(uuid)','EXECUTE')
+    OR pg_catalog.has_function_privilege('anon','public.get_social_relationship(uuid)','EXECUTE') THEN
+   RAISE EXCEPTION 'anon can execute a social API function';
+ END IF;
+ IF NOT pg_catalog.has_function_privilege('anon','public.get_visible_profile(uuid)','EXECUTE')
+    OR NOT pg_catalog.has_function_privilege('authenticated','public.get_visible_profile(uuid)','EXECUTE') THEN
+   RAISE EXCEPTION 'authorized profile-read RPC is not granted to its intended roles';
+ END IF;
+ IF pg_catalog.has_function_privilege('authenticated','public.are_users_friends(uuid, uuid)','EXECUTE')
+    OR pg_catalog.has_function_privilege('authenticated','public.can_view_profile(uuid)','EXECUTE') THEN
+   RAISE EXCEPTION 'Internal helper is exposed to browser roles';
+ END IF;
+ IF pg_catalog.has_table_privilege('anon','public.user_follows','SELECT')
+    OR pg_catalog.has_table_privilege('anon','public.user_friend_requests','SELECT')
+    OR pg_catalog.has_table_privilege('anon','public.user_friendships','SELECT') THEN
+   RAISE EXCEPTION 'anon can read social relationship tables';
+ END IF;
+ IF pg_catalog.has_table_privilege('authenticated','public.user_follows','INSERT')
+    OR pg_catalog.has_table_privilege('authenticated','public.user_follows','UPDATE')
+    OR pg_catalog.has_table_privilege('authenticated','public.user_friend_requests','INSERT')
+    OR pg_catalog.has_table_privilege('authenticated','public.user_friend_requests','UPDATE')
+    OR pg_catalog.has_table_privilege('authenticated','public.user_friendships','INSERT')
+    OR pg_catalog.has_table_privilege('authenticated','public.user_friendships','DELETE') THEN
+   RAISE EXCEPTION 'Browser roles have direct write access to social tables';
+ END IF;
+END;
+$social_acl$;
+SELECT pg_catalog.set_config('request.jwt.claim.sub', '', false);
 
 DROP FUNCTION public.test_expect_sqlstate(text, text[]);
 
