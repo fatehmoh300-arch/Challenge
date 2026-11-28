@@ -1,7 +1,7 @@
 
 # حالة مشروع CHALLENGE
 
-آخر تحديث: 28 نوفمبر 2026 بعد دفعة فصل XP. أعد فحص GitHub قبل كل دفعة عمل.
+آخر تحديث: 28 نوفمبر 2026 بعد مزامنة PR #5 وPR #6 وتحديث حالة CI. أعد فحص GitHub قبل كل دفعة عمل.
 
 ## المستودع والتقنية
 - المستودع: fatehmoh300-arch/Challenge، والفرع الافتراضي main.
@@ -17,9 +17,9 @@
 ## طلبات الدمج المفتوحة عند آخر فحص
 | PR | الفرع إلى الهدف | الحالة | آخر رأس / الملاحظة |
 |---|---|---|---|
-| #5 | feat/challenge-platform-foundation إلى main | مفتوح، غير Draft، غير قابل للدمج حالياً | الرأس 70899b4c32b2d4a5c2c63cc007bfe90f9808ff53؛ خلف main بـ10 commits ومتقدم بـ67. GitHub يبلّغ mergeable_state=dirty وrebaseable=false. عند مقارنة تغييرات ما بعد نقطة الأساس، الملف المتداخل الوحيد الظاهر هو README.md؛ يلزم حل التعارض ثم إعادة التحقق. |
-| #6 | fix/challenge-security-scoring-integrity إلى feat/challenge-platform-foundation | مفتوح، Draft | الرأس الحالي b11520cf0dda2c25542c8eaaafbf2258fefa9420. أضيف إصلاح فصل XP في commit واحد مع migration 015 وواجهة واختبار وتوثيق؛ Quality CI push/PR نجح، وVercel Preview READY. لم تُطبق migration 015 على Supabase. |
-| #7 | chore/professional-workspace-setup إلى main | مفتوح، جاهز للمراجعة | الرأس الحالي 55e79124c769efbc679f92708930bf11ef5bfdb3؛ آخر تحديث توثيقي فقط فوق كود سبق التحقق منه. Quality وPlaywright E2E على هذا الرأس نجحا (46165250223 و46165250234)، وVercel status Success. أُعيد تأسيسه فوق main؛ behind_by=0 وmergeable=true. لم يُدمج. |
+| #5 | feat/challenge-platform-foundation إلى main | مفتوح، Draft، قابل للدمج تقنياً | الرأس 8c3cb17666e004f84a80f0d9159affefd946d4ac؛ تمت مزامنة main في merge commit، behind_by=0/ahead_by=68 وmergeable=true. حُلّ README، حُفظت روابط التوثيق وأزيل ادعاء اعتماد عتبات XP. Quality run 46165837430 وPlaywright E2E run 46165837432 نجحا، وVercel Preview Success. لم يُدمج إلى main. |
+| #6 | fix/challenge-security-scoring-integrity إلى feat/challenge-platform-foundation | مفتوح، Draft، قابل للدمج تقنياً مع قاعدة PR #5 الحالية | الرأس 7b5e75751199b66bb7acd0ef1e920d9fe088dcd9؛ أُدخلت مزامنة قاعدة PR #5 وmain في merge commit. Quality push 46165919523 وPR 46165924831 نجحا، وVercel Preview Success. لم تُطبق migration 015 على Supabase، ولا يوجد تحقق PostgreSQL لها. |
+| #7 | chore/professional-workspace-setup إلى main | مفتوح، غير Draft، قابل للدمج تقنياً | الرأس الحالي 1fd46e7152acce07d45a986ecc579a98c5a213d4؛ Quality run 46166099789 نجح، وPlaywright E2E run 46166099768 نفذ اختبارات E2E بنجاح (بانتظار إنهاء خطوة التنظيف عند آخر فحص)، وVercel Preview Success. لم يُدمج. |
 
 ## آخر دفعة عمل على PR #7
 أُعيد تأسيس PR #7 على أحدث main دون تعديل main:
@@ -75,8 +75,8 @@
 
 ## آخر نقطة توقف مؤكدة
 - main ما زال عند `17c534106920c53547f72527ec2db8486245d7fa`؛ لم يحدث تعديل أو دمج عليه.
-- PR #7 مفتوح وجاهز للمراجعة، ورأسه `70b216ce5169ecbd00842292d226df26c2302738`. Quality run `46165566932` وPlaywright E2E run `46165566916` نجحا، وVercel status Success.
-- PR #5 مفتوح وقابل للدمج تقنياً لكنه لم يُدمج؛ الرأس `8c3cb17666e004f84a80f0d9159affefd946d4ac`، وفحوص Quality وPlaywright نجحت.
+- PR #7 مفتوح وجاهز للمراجعة، ورأسه `1fd46e7152acce07d45a986ecc579a98c5a213d4`. Quality run `46166099789` نجح؛ Playwright run `46166099768` أكمل تشغيل الاختبارات بنجاح وكانت خطوة التنظيف لا تزال قيد الإنهاء عند آخر فحص؛ Vercel status Success.
+- PR #5 مفتوح وDraft وقابل للدمج تقنياً؛ الرأس `8c3cb17666e004f84a80f0d9159affefd946d4ac`، وفحوص Quality وPlaywright نجحت. أبقيناه Draft لأن إصلاح D-019/D-020 وسلامة النقاط يجب أن يراجعا ضمن التسلسل مع PR #6.
 - PR #6 مفتوح وDraft وقابل للدمج تقنياً مع قاعدته الحالية؛ الرأس `7b5e75751199b66bb7acd0ef1e920d9fe088dcd9`. Quality push/PR runs `46165919523` و`46165924831` نجحت، وVercel Preview Success.
 - لا migration 015 مطبقة، ولا SQL تغييري نُفذ على Supabase في هذه الدفعة. لم تبدأ اختبارات قبول بأكثر من حساب مستقل أو اختبار Android/حمل.
 
