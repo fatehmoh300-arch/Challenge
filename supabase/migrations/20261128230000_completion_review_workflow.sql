@@ -395,6 +395,8 @@ BEGIN
       reviewed_at = pg_catalog.now(),
       reviewer_note = NULLIF(pg_catalog.btrim(COALESCE(p_reviewer_note, '')), '')
   WHERE id = p_completion_id;
+
+  PERFORM pg_catalog.set_config('challenge.review_rpc', 'off', true);
 END;
 $function$;
 
