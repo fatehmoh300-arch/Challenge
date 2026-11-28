@@ -1,7 +1,7 @@
 
 # حالة مشروع CHALLENGE
 
-آخر تحديث: 28 نوفمبر 2026 بعد مزامنة PR #5 وPR #6 وتحديث حالة CI. أعد فحص GitHub قبل كل دفعة عمل.
+آخر تحديث: 28 نوفمبر 2026 بعد مزامنة PR #5/#6 واجتياز E2E على PR #6. أعد فحص GitHub قبل كل دفعة عمل.
 
 ## المستودع والتقنية
 - المستودع: fatehmoh300-arch/Challenge، والفرع الافتراضي main.
@@ -18,8 +18,8 @@
 | PR | الفرع إلى الهدف | الحالة | آخر رأس / الملاحظة |
 |---|---|---|---|
 | #5 | feat/challenge-platform-foundation إلى main | مفتوح، Draft، قابل للدمج تقنياً | الرأس 8c3cb17666e004f84a80f0d9159affefd946d4ac؛ تمت مزامنة main في merge commit، behind_by=0/ahead_by=68 وmergeable=true. حُلّ README، حُفظت روابط التوثيق وأزيل ادعاء اعتماد عتبات XP. Quality run 46165837430 وPlaywright E2E run 46165837432 نجحا، وVercel Preview Success. لم يُدمج إلى main. |
-| #6 | fix/challenge-security-scoring-integrity إلى feat/challenge-platform-foundation | مفتوح، Draft، قابل للدمج تقنياً مع قاعدة PR #5 الحالية | الرأس 7b5e75751199b66bb7acd0ef1e920d9fe088dcd9؛ أُدخلت مزامنة قاعدة PR #5 وmain في merge commit. Quality push 46165919523 وPR 46165924831 نجحا، وVercel Preview Success. لم تُطبق migration 015 على Supabase، ولا يوجد تحقق PostgreSQL لها. |
-| #7 | chore/professional-workspace-setup إلى main | مفتوح، غير Draft، قابل للدمج تقنياً | الرأس الحالي 1fd46e7152acce07d45a986ecc579a98c5a213d4؛ Quality run 46166099789 نجح، وPlaywright E2E run 46166099768 نفذ اختبارات E2E بنجاح (بانتظار إنهاء خطوة التنظيف عند آخر فحص)، وVercel Preview Success. لم يُدمج. |
+| #6 | fix/challenge-security-scoring-integrity إلى feat/challenge-platform-foundation | مفتوح، Draft، قابل للدمج تقنياً مع قاعدة PR #5 الحالية | الرأس f0439958d57f59ad28ea3416fab85ac5895d01fa؛ تضمن مزامنة main وPR #5، وتحديث workflow لتشغيل E2E على PRs المتسلسلة. Quality push 46166272453 وPR 46166277963 نجحا، وPlaywright E2E run 46166278033 نجح، وVercel Preview Success. migration 015 لم تُطبق ولا يوجد تحقق PostgreSQL لها. |
+| #7 | chore/professional-workspace-setup إلى main | مفتوح، غير Draft، قابل للدمج تقنياً | أحدث رأس موثق في فرع التوثيق قبل هذه الدفعة 1fd46e7152acce07d45a986ecc579a98c5a213d4؛ Quality 46166099789 وPlaywright E2E 46166099768 نجحا، وVercel status Success. تغييرات الحالة الأخيرة توثيقية فقط. لم يُدمج. |
 
 ## آخر دفعة عمل على PR #7
 أُعيد تأسيس PR #7 على أحدث main دون تعديل main:
@@ -27,10 +27,10 @@
 - أضيف Node.js 22 وnpm run doctor وأمر npm run check.
 - حُدث Quality workflow لاستخدام npm ci من lockfile الفعلي، ثم فحص البيئة والتدقيق الأمني واختبارات القواعد وTypeScript والبناء.
 - حُدث README ليصف أن main ما زال النسخة القديمة وأن PR #5 وPR #6 لم يُدمجا.
-- فحوص GitHub Actions على رأس الكود 03425ca نجحت، ثم أُضيف تحديث توثيقي فقط في 55e7912:
-  - Quality run 46165250223 على رأس 55e7912: نجاح.
-  - Playwright E2E run 46165250234 على رأس 55e7912: نجاح تثبيت Chromium وتشغيل E2E.
-  - Vercel status على رأس 55e7912: Success؛ Preview وليس Production.
+- فحوص GitHub Actions على تحديث التوثيق في PR #7:
+  - Quality run 46166099789 على الرأس 1fd46e7: نجاح.
+  - Playwright E2E run 46166099768 على الرأس 1fd46e7: نجاح.
+  - Vercel Preview على الرأس 1fd46e7: Success؛ كما أن تحديث الحالة التوثيقي اللاحق على b3430346 أظهر Vercel Preview Success. لا يوجد نشر Production من PR #7.
 - لم يتم تشغيل الاختبارات محلياً بصورة مستقلة في هذه الدفعة؛ النتائج أعلاه من GitHub Actions.
 
 ## حالة النشر
@@ -47,7 +47,7 @@
 - يلزم اختبار الأدوار بحسابات منفصلة وعمليات Supabase الحية؛ نجاح CI أو محاكاة JWT داخل SQL لا يحل محل ذلك.
 
 ### فصل XP وفق D-019 — إصلاح الكود اجتاز CI، والتنفيذ على قاعدة البيانات لم يُختبر بعد
-كان التعارض الأصلي أن refresh_user_achievements وget_my_progress تحسبان XP من SUM(habit_completions.points_awarded)، مع عتبات مستويات وشارة xp_500 غير معتمدة. وُثق ذلك في تعليق المراجعة 7241649200. أُضيف إلى PR #6 commit `b11520c` ثم ضُمّت قاعدة PR #5 المحدثة في merge commit `7b5e757`:
+كان التعارض الأصلي أن refresh_user_achievements وget_my_progress تحسبان XP من SUM(habit_completions.points_awarded)، مع عتبات مستويات وشارة xp_500 غير معتمدة. وُثق ذلك في تعليق المراجعة 7241649200. أُضيف إلى PR #6 commit `b11520c` ثم ضُمّت قاعدة PR #5 المحدثة في merge commit `7b5e757`، وأضيف تشغيل E2E للفرع المتسلسل في commit `f043995`:
 - جدول `user_xp_ledger` بدفتر مستقل وفريد لكل حدث ومستخدم، مع RLS وقراءة المالك فقط ومنع الكتابة المباشرة من أدوار API.
 - تسجيل أحداث إكمال التحدي والإنجازات بحالة `pending_policy` دون مقدار XP رقمي.
 - `get_my_progress` يجمع فقط قيم XP التي أصبحت `awarded` من الدفتر، ولا يجمع `points_awarded`.
@@ -56,8 +56,8 @@
 - أضيف migration `20261128172000_separate_general_xp_from_competition.sql` بعد الإصدارات الأربعة عشر الموجودة. هي غير مطبقة على قاعدة البيانات.
 - Quality CI على رأس الإصلاح الأصلي b11520c: push run 46165161809 وPR run 46165165502، وكلاهما Success.
 - بعد المزامنة مع PR #5 على الرأس 7b5e757: push run 46165919523 وPR run 46165924831، وكلاهما Success وتشمل npm audit واختبارات القواعد وTypeScript وبناء الإنتاج.
-- Vercel Preview على الرأس الحالي Success، لكنه لا يثبت توافق migration مع قاعدة البيانات الحية.
-- Playwright workflow يستهدف حالياً PRs الموجهة إلى main فقط؛ لذلك لم يعمل على PR #6 المتسلسل. PR #5 اجتاز E2E run 46165837432 قبل إدخال دفعة PR #6.
+- Vercel Preview على الرأس الحالي f043995 Success، لكنه لا يثبت توافق migration مع قاعدة البيانات الحية.
+- Playwright E2E أصبح يعمل على PRs التي تستهدف main أو feat/challenge-platform-foundation. نجح على PR #6 عبر run 46166278033 بعد تحديث workflow.
 
 تظل أوزان XP، عتبات المستويات، ومعايير الأهلية الدقيقة للحدث المعلّق بحاجة إلى قرار/مراجعة. تسجيل جميع عضويات التحدي كأحداث مرشحة لا يعني أن جميع الأعضاء سيحصلون على XP؛ الحدث لا يتحول إلى رصيد حتى اعتماد قواعد الأهلية والقيم.
 
@@ -75,9 +75,9 @@
 
 ## آخر نقطة توقف مؤكدة
 - main ما زال عند `17c534106920c53547f72527ec2db8486245d7fa`؛ لم يحدث تعديل أو دمج عليه.
-- PR #7 مفتوح وجاهز للمراجعة، ورأسه `1fd46e7152acce07d45a986ecc579a98c5a213d4`. Quality run `46166099789` نجح؛ Playwright run `46166099768` أكمل تشغيل الاختبارات بنجاح وكانت خطوة التنظيف لا تزال قيد الإنهاء عند آخر فحص؛ Vercel status Success.
+- PR #7 مفتوح وجاهز للمراجعة؛ آخر رأس اختبارات على التطبيق والتوثيق الأساسي `1fd46e7152acce07d45a986ecc579a98c5a213d4`، ونجح Quality run `46166099789` وPlaywright E2E run `46166099768`. أضيفت بعده تحديثات توثيقية فقط في فرع الحالة، وVercel status Success.
 - PR #5 مفتوح وDraft وقابل للدمج تقنياً؛ الرأس `8c3cb17666e004f84a80f0d9159affefd946d4ac`، وفحوص Quality وPlaywright نجحت. أبقيناه Draft لأن إصلاح D-019/D-020 وسلامة النقاط يجب أن يراجعا ضمن التسلسل مع PR #6.
-- PR #6 مفتوح وDraft وقابل للدمج تقنياً مع قاعدته الحالية؛ الرأس `7b5e75751199b66bb7acd0ef1e920d9fe088dcd9`. Quality push/PR runs `46165919523` و`46165924831` نجحت، وVercel Preview Success.
+- PR #6 مفتوح وDraft وقابل للدمج تقنياً مع قاعدته الحالية؛ الرأس `f0439958d57f59ad28ea3416fab85ac5895d01fa`. Quality push/PR runs `46166272453` و`46166277963` وPlaywright E2E run `46166278033` نجحت، وVercel Preview Success.
 - لا migration 015 مطبقة، ولا SQL تغييري نُفذ على Supabase في هذه الدفعة. لم تبدأ اختبارات قبول بأكثر من حساب مستقل أو اختبار Android/حمل.
 
 ## المهمة التالية
