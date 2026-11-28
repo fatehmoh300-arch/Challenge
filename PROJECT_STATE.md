@@ -1,13 +1,14 @@
 
 # حالة مشروع CHALLENGE
 
-آخر تحديث: 28 نوفمبر 2026 بعد مزامنة PR #5/#6 واجتياز E2E على PR #6. أعد فحص GitHub قبل كل دفعة عمل.
+آخر تحديث: 28 نوفمبر 2026 بعد مراجعة GitHub الحالية وتحديث حالة PR #7. أعد فحص الفروع والاختبارات قبل كل دفعة عمل.
 
 ## المستودع والتقنية
 - المستودع: fatehmoh300-arch/Challenge، والفرع الافتراضي main.
 - رأس main: 17c534106920c53547f72527ec2db8486245d7fa، آخره دمج توثيق README في PR #11.
 - المكدس الفعلي: Next.js 16، React 19، TypeScript 5.9، Tailwind CSS 4، Supabase SSR/JS، PostgreSQL، Playwright، GitHub Actions وVercel.
 - package-lock.json موجود بإصدار lockfile v3، لذلك تستخدم CI أمر npm ci.
+- فرع PR #7 (`chore/professional-workspace-setup`) هو مسار التوثيق وبيئة العمل الجاري؛ رأسه عند بدء هذه الدفعة `322326234a4ad0857a269aac04f452320398b4a6`.
 - تم إجراء تدقيق قراءة فقط عبر موصل Supabase على بيئة نشطة PostgreSQL 17.12.0.000، مع مراجعة 14 migration وامتيازات الجداول وRLS وAdvisors؛ التفاصيل في docs/SUPABASE_READ_ONLY_AUDIT.md. لم يتم تنفيذ أي SQL تغييري أو تطبيق migration. لم يتم التحقق مما إذا كانت البيئة المتصلة Production أو Preview.
 
 ## main والتحقق
@@ -19,7 +20,7 @@
 |---|---|---|---|
 | #5 | feat/challenge-platform-foundation إلى main | مفتوح، Draft، قابل للدمج تقنياً | الرأس 8c3cb17666e004f84a80f0d9159affefd946d4ac؛ تمت مزامنة main في merge commit، behind_by=0/ahead_by=68 وmergeable=true. حُلّ README، حُفظت روابط التوثيق وأزيل ادعاء اعتماد عتبات XP. Quality run 46165837430 وPlaywright E2E run 46165837432 نجحا، وVercel Preview Success. لم يُدمج إلى main. |
 | #6 | fix/challenge-security-scoring-integrity إلى feat/challenge-platform-foundation | مفتوح، Draft، قابل للدمج تقنياً مع قاعدة PR #5 الحالية | الرأس f0439958d57f59ad28ea3416fab85ac5895d01fa؛ تضمن مزامنة main وPR #5، وتحديث workflow لتشغيل E2E على PRs المتسلسلة. Quality push 46166272453 وPR 46166277963 نجحا، وPlaywright E2E run 46166278033 نجح، وVercel Preview Success. migration 015 لم تُطبق ولا يوجد تحقق PostgreSQL لها. |
-| #7 | chore/professional-workspace-setup إلى main | مفتوح، غير Draft، قابل للدمج تقنياً | أحدث رأس موثق في فرع التوثيق قبل هذه الدفعة 1fd46e7152acce07d45a986ecc579a98c5a213d4؛ Quality 46166099789 وPlaywright E2E 46166099768 نجحا، وVercel status Success. تغييرات الحالة الأخيرة توثيقية فقط. لم يُدمج. |
+| #7 | chore/professional-workspace-setup إلى main | مفتوح، غير Draft، قابل للدمج تقنياً | الرأس عند بدء هذه الدفعة `322326234a4ad0857a269aac04f452320398b4a6`؛ Quality run `46166453481` وPlaywright E2E run `46166453472` كلاهما Success، وVercel status Success. لم يُدمج. |
 
 ## آخر دفعة عمل على PR #7
 أُعيد تأسيس PR #7 على أحدث main دون تعديل main:
@@ -27,15 +28,14 @@
 - أضيف Node.js 22 وnpm run doctor وأمر npm run check.
 - حُدث Quality workflow لاستخدام npm ci من lockfile الفعلي، ثم فحص البيئة والتدقيق الأمني واختبارات القواعد وTypeScript والبناء.
 - حُدث README ليصف أن main ما زال النسخة القديمة وأن PR #5 وPR #6 لم يُدمجا.
-- فحوص GitHub Actions على تحديث التوثيق في PR #7:
-  - Quality run 46166099789 على الرأس 1fd46e7: نجاح.
-  - Playwright E2E run 46166099768 على الرأس 1fd46e7: نجاح.
-  - Vercel Preview على الرأس 1fd46e7: Success؛ كما أن تحديث الحالة التوثيقي اللاحق على b3430346 أظهر Vercel Preview Success. لا يوجد نشر Production من PR #7.
+- آخر commit قبل تحديث الحالة في هذه الدفعة كان `322326234a4ad0857a269aac04f452320398b4a6`، ورسائله توثيقية.
+- على ذلك الرأس: Quality run `46166453481` نجح، وPlaywright E2E run `46166453472` نجح، وVercel status كان Success.
+- نتائج CI المذكورة تخص الرأس السابق للتحديث التوثيقي الحالي؛ يجب فحص CI مجدداً على commit الحالة الناتج قبل اعتباره متحققاً.
 - لم يتم تشغيل الاختبارات محلياً بصورة مستقلة في هذه الدفعة؛ النتائج أعلاه من GitHub Actions.
 
 ## حالة النشر
 - Vercel Production الحالي READY ويخدم الفرع main على commit 17c534106920c53547f72527ec2db8486245d7fa (دمج PR #11). النطاقات المرتبطة بالمشروع: challenge-six-puce.vercel.app وchallenge-challenge16.vercel.app وchallenge-git-main-challenge16.vercel.app.
-- Vercel Preview للفرع chore/professional-workspace-setup على commit 03425ca8185f0deb85c91b96f70c14f6102b92a6 READY. لم يُنشر PR #7 إلى Production.
+- Vercel Preview للفرع chore/professional-workspace-setup على الرأس `322326234a4ad0857a269aac04f452320398b4a6` أعاد status Success. لم يُنشر PR #7 إلى Production.
 - إعداد Vercel العام يعرض Node 26.x، لكن سجل بناء Preview يثبت أن محرك Vercel اختار Node 22.x بسبب engines في package.json؛ لا حاجة إلى تغيير الإعداد الخارجي الآن.
 - لا نملك دليلاً على أن مشروع Supabase الذي دُقق هو نفسه المُستخدم في متغيرات Vercel Production. إذا كان كذلك، فقاعدة البيانات تحتوي مخططاً أحدث من تطبيق Production الحالي؛ يجب تأكيد الارتباط قبل أي ترحيل أو نشر ميزة تعتمد عليه.
 
@@ -65,6 +65,11 @@
 ## تدقيق Supabase للقراءة فقط
 تمت مراجعة البيئة النشطة عبر موصل Supabase. سجلها يحتوي 14 migration متوافقة مع تسلسل ترحيلات منصة التحديات والأمان. جميع جداول public وعددها 13 لديها RLS. جدول invitations لا يملك سياسات ولا امتيازات anon/authenticated المباشرة، لذا فهو مغلق افتراضياً. لم تُنفذ أي كتابة أو DDL أو migration. أظهر Advisor 22 تحذيراً لدوال SECURITY DEFINER قابلة لـauthenticated؛ الاستعلام المباشر أكد عدم وجود EXECUTE لـanon، وأن search_path مضبوط، لكن يلزم اختبار سلوكي مستقل لكل RPC. كما أن حماية كلمات المرور المسرّبة معطلة، وظهر 11 فهرساً غير مستخدم. راجع docs/SUPABASE_READ_ONLY_AUDIT.md.
 
+## مقارنة المرفق مع المستودع
+- فُحص `challenge-platform-1.zip` المرفق؛ الملفات مؤرخة في 27 نوفمبر 2026 وتحتوي لقطة أقدم من منصة التحديات المرنة.
+- يتضمن المرفق نصوصاً وقواعد ثابتة لتحدي ديسمبر 2026، ولا يحتوي ملفات التوثيق الدائمة `AGENTS.md` و`DECISIONS.md` و`PROJECT_STATE.md` و`ROADMAP.md` أو إعدادات Playwright وبيئة العمل الموجودة في فروع GitHub الأحدث.
+- لم تُنسخ ملفات المرفق إلى المستودع؛ المرجع التنفيذي هو GitHub، والمرفق محفوظ كمرجع تاريخي فقط.
+
 ## قيود ومخاطر قائمة
 1. PR #6 مبني على PR #5؛ حافظ على ترتيب الاعتماد ومراجعة سلسلة migrations.
 2. تقرير PR #6 يذكر أن دور الترحيل لم يستطع تعديل default ACL لمالكي postgres وsupabase_admin؛ يجب تدقيق GRANT لأي جدول أو دالة جديدة.
@@ -75,13 +80,18 @@
 
 ## آخر نقطة توقف مؤكدة
 - main ما زال عند `17c534106920c53547f72527ec2db8486245d7fa`؛ لم يحدث تعديل أو دمج عليه.
-- PR #7 مفتوح وجاهز للمراجعة؛ آخر رأس اختبارات على التطبيق والتوثيق الأساسي `1fd46e7152acce07d45a986ecc579a98c5a213d4`، ونجح Quality run `46166099789` وPlaywright E2E run `46166099768`. أضيفت بعده تحديثات توثيقية فقط في فرع الحالة، وVercel status Success.
+- PR #7 مفتوح وغير Draft؛ رأس الفرع عند استعادة الحالة `322326234a4ad0857a269aac04f452320398b4a6`. فحوص Quality `46166453481` وPlaywright E2E `46166453472` نجحت على ذلك الرأس، وVercel status Success. تحديث PROJECT_STATE وROADMAP في هذه الدفعة توثيقي فقط.
 - PR #5 مفتوح وDraft وقابل للدمج تقنياً؛ الرأس `8c3cb17666e004f84a80f0d9159affefd946d4ac`، وفحوص Quality وPlaywright نجحت. أبقيناه Draft لأن إصلاح D-019/D-020 وسلامة النقاط يجب أن يراجعا ضمن التسلسل مع PR #6.
 - PR #6 مفتوح وDraft وقابل للدمج تقنياً مع قاعدته الحالية؛ الرأس `f0439958d57f59ad28ea3416fab85ac5895d01fa`. Quality push/PR runs `46166272453` و`46166277963` وPlaywright E2E run `46166278033` نجحت، وVercel Preview Success.
 - لا migration 015 مطبقة، ولا SQL تغييري نُفذ على Supabase في هذه الدفعة. لم تبدأ اختبارات قبول بأكثر من حساب مستقل أو اختبار Android/حمل.
 
 ## المهمة التالية
-1. تدقيق migration 015 ثم اختبارها داخل PostgreSQL في بيئة اختبار معزولة باستخدام Supabase CLI/pgTAP؛ لا تطبقها على أي قاعدة مشتركة أو إنتاجية قبل موافقتي.
+1. استكمال المراجعة الساكنة لـmigration 015، ثم اختبارها داخل PostgreSQL معزول باستخدام Supabase CLI/pgTAP. لم تتوفر في بيئة التنفيذ الحالية أوامر `psql` أو `postgres` أو `supabase`؛ لذلك لم يُنفّذ اختبار PostgreSQL ولم تُطبّق migration 015.
+2. مراجعة أهلية أحداث XP المعلّقة: migration 015 تنشئ أحداثاً بحالة `pending_policy` دون مقدار رقمي، وتجمع أعضاء التحدي المكتمل كمرشحين؛ لا يتحول ذلك إلى XP ممنوح، وتظل قواعد أهلية كل عضو بحاجة إلى حسم المنتج.
+3. اختبار الأدوار بحسابات مستقلة: المالك، المساعد، المشرف، المشارك، وغير العضو، مع تغطية التعليقات والمنشورات والعضويات الخاصة.
+4. إعادة تدقيق سلسلة migrations بعد مزامنة PR #5/#6، خصوصاً ترتيب 001–015 وامتيازات أي جداول أو دوال جديدة.
+5. فحص تنفيذ D-061 وD-062 وD-078 وD-079 مقابل الكود وسياسات RLS؛ اعتماد القرار لا يعني اكتمال الميزة.
+6. لا تدمج PR #5 أو #6 أو #7 إلى main دون موافقة. أوزان XP وعتبات المستويات وأهلية تحويل الحدث لا تزال غير محسومة وفق D-019 وD-020.
 2. اختبار الأدوار بحسابات مستقلة: المالك، المساعد، المشرف، المشارك، وغير العضو، مع تغطية التعليقات والمنشورات والعضويات الخاصة.
 3. إعادة تدقيق سلسلة migrations بعد مزامنة PR #5/#6، خصوصاً تسلسل الترحيلات 001–015 وملفات الترقيم المحلي المطابق لسجل Supabase.
 4. لا تدمج PR #5 أو #6 أو #7 إلى main دون موافقة. أوزان XP وعتبات المستويات وأهلية الحدث لا تزال غير محسومة وفق D-019 وD-020.
