@@ -78,13 +78,19 @@ INSERT INTO public.habits (
 );
 
 -- Seed a post in the first challenge for moderator/comment-boundary checks.
-INSERT INTO public.challenge_posts (id, challenge_id, author_id, content)
-VALUES (
-  '20000000-0000-0000-0000-000000000001',
-  '10000000-0000-0000-0000-000000000001',
-  '00000000-0000-0000-0000-000000000001',
-  'Seed post'
-);
+INSERT INTO public.challenge_posts (id, challenge_id, author_id, content) VALUES
+  (
+    '20000000-0000-0000-0000-000000000001',
+    '10000000-0000-0000-0000-000000000001',
+    '00000000-0000-0000-0000-000000000001',
+    'Seed owner post'
+  ),
+  (
+    '20000000-0000-0000-0000-000000000002',
+    '10000000-0000-0000-0000-000000000001',
+    '00000000-0000-0000-0000-000000000004',
+    'Seed member post for moderation'
+  );
 
 -- OWNER: full challenge authority; direct challenge writes remain column-limited.
 BEGIN;
@@ -219,10 +225,10 @@ BEGIN
 
   -- An assistant without moderate_posts cannot remove another author's post.
   DELETE FROM public.challenge_posts
-  WHERE id = '20000000-0000-0000-0000-000000000001';
+  WHERE id = '20000000-0000-0000-0000-000000000002';
   IF NOT EXISTS (
     SELECT 1 FROM public.challenge_posts
-    WHERE id = '20000000-0000-0000-0000-000000000001'
+    WHERE id = '20000000-0000-0000-0000-000000000002'
   ) THEN
     RAISE EXCEPTION 'Assistant deleted a post without moderate_posts';
   END IF;
@@ -265,7 +271,7 @@ BEGIN
 
   -- Moderation may remove a post by another participant.
   DELETE FROM public.challenge_posts
-  WHERE id = '20000000-0000-0000-0000-000000000001';
+  WHERE id = '20000000-0000-0000-0000-000000000002';
 END;
 $moderator$;
 COMMIT;
@@ -367,7 +373,7 @@ BEGIN
   -- A member may create a regular post, but cannot mark it as official.
   INSERT INTO public.challenge_posts (id, challenge_id, author_id, content)
   VALUES (
-    '20000000-0000-0000-0000-000000000002',
+    '20000000-0000-0000-0000-000000000003',
     '10000000-0000-0000-0000-000000000001',
     '00000000-0000-0000-0000-000000000004',
     'Regular member post'
@@ -387,7 +393,7 @@ BEGIN
 
   INSERT INTO public.challenge_comments (post_id, challenge_id, author_id, content)
   VALUES (
-    '20000000-0000-0000-0000-000000000002',
+    '20000000-0000-0000-0000-000000000003',
     '10000000-0000-0000-0000-000000000001',
     '00000000-0000-0000-0000-000000000004',
     'Valid comment'
