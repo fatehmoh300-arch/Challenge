@@ -31,7 +31,7 @@ test("public profile reads are mediated by the privacy-aware profile RPC", async
     new URL("../src/app/u/[id]/page.tsx", import.meta.url),
     "utf8",
   );
-  assert.match(publicProfile, /rpc\("get_visible_profile"/);
+  assert.match(publicProfile, /rpc\(\s*"get_visible_profile"/);
   assert.match(publicProfile, /p_profile_user_id: profileId/);
   assert.match(publicProfile, /هذا الملف غير موجود أو أن صاحبه لم يسمح لك برؤيته/);
 });
