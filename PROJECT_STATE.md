@@ -131,3 +131,74 @@
 - PR #12 حالته Open/Draft وmergeable=true وmergeable_state=clean، وهدفه PR #6؛ لم يدمج.
 - PR #7 جرى تحديث ملفي الحالة والخريطة فيه. آخر رأس موثق وقت هذا التحديث هو `d19d9a394d0e3436f4c4e354ebe91491d19e213a`، وما تزال Quality/Playwright له قيد التشغيل عند آخر فحص؛ لا تفترض نجاحها قبل التحقق.
 - لم يتم تشغيل اختبار قبول بحسابات حقيقية متعددة، أو اختبار Android، أو اختبار سعة 50 مشاركاً. لا يغيّر نجاح CI هذه القيود.
+
+
+## استعادة تنفيذية محدثة — 28 نوفمبر 2026
+
+هذا القسم أحدث من اللقطات التاريخية السابقة في الملف، وهو المرجع الحالي عند وجود اختلاف.
+
+### حالة المستودع والفروع
+
+آخر `main`: `17c534106920c53547f72527ec2db8486245d7fa`، ولم يتغير في هذه الدفعة. فروع GitHub الحالية وعددها 11:
+
+| الفرع | آخر Commit |
+|---|---|
+| audit/product-gap-2026-11-27 | `386243c10a84a4798378f3b4f9798235abcdaf14` — تدقيق فجوات المنتج |
+| chore/ci-playwright-setup | `2b97c088e101007a24bea397f88c1ab1dc39dc6c` — إعداد Playwright وCI |
+| chore/professional-workspace-setup | `54f1af6b9edc4b4cd841ca4f4b6f5090cc753f84` — التوثيق وبيئة العمل |
+| feat/challenge-platform-foundation | `8c3cb17666e004f84a80f0d9159affefd946d4ac` — أساس تعدد التحديات |
+| feat/competitive-self-profile | `703df2d1e659d2c5ca2c1bcc7b54de31a3e2e8c8` — الملف الشخصي الذاتي، متزامن مع رأس PR #6 الحالي |
+| feat/flexible-challenges-progression | `f9e8275c56418bac098f46eb5e5396c01fb6ad2c` — إصلاح أرشفة التحديات المكتملة |
+| feature/challenge-platform-v1 | `0db94ec074286fa1e41fea9321a6857cfefaad8d` — تحديث تقرير التنفيذ |
+| fix/challenge-security-scoring-integrity | `b896df6319b522d50ef255b575714ffca04c2eac` — اختبارات عقود الأدوار والأمان |
+| fix/scoring-security-regressions | `67e84c62f68d11c50dd1e9599d1524b318994f28` — تحديث حالة الإصلاحات وملاحظات migrations |
+| fix/supabase-advisor-hardening | `eada4f9bd513d9cb7edcd7c552c17692fdd4ba13` — توثيق تقوية Advisor |
+| main | `17c534106920c53547f72527ec2db8486245d7fa` |
+
+### طلبات الدمج المفتوحة — الحالة الفعلية
+
+| PR | الحالة | الفرع الأساسي | الرأس | العلاقات |
+|---|---|---|---|---|
+| #5 | Open / Draft / mergeable | main | `8c3cb17666e004f84a80f0d9159affefd946d4ac` | أساس PR #6 |
+| #6 | Open / Draft / mergeable | feat/challenge-platform-foundation | `b896df6319b522d50ef255b575714ffca04c2eac` | يعتمد على #5 |
+| #7 | Open / Ready for review / mergeable | main | `54f1af6b9edc4b4cd841ca4f4b6f5090cc753f84` | توثيق مستقل |
+| #12 | Open / Draft / mergeable | fix/challenge-security-scoring-integrity | `703df2d1e659d2c5ca2c1bcc7b54de31a3e2e8c8` | يعتمد على #6؛ تمت مزامنته عبر merge commit ذي الوالدين #6 وPR #12. compare: ahead 3 / behind 0 |
+
+لم يُدمج أي PR إلى main. رأس PR #12 السابق `d42950a` كان متباعداً عن رأس PR #6 الجديد؛ جرى دمج تاريخ الفرع الأساسي داخل فرع PR #12 بإنشاء commit `703df2d`، دون دمج PR نفسه. أصبح PR #12 متقدماً بثلاثة commits عن PR #6 ولا يتأخر عنه.
+
+### الاختبارات بعد إضافة عقود الأمان
+
+في PR #6 أُضيف `tests/role-security-contract.test.mjs`، وهي عشرة اختبارات ساكنة لقيود الأدوار والهويات والعضوية والطلبات والتعليقات ودفتر XP. فشل التشغيل الأول في assertion واحد بسبب اختلاف شكل COALESCE في SQL، وتم تصحيح regex في commit `b896df6`.
+
+على رأس PR #6 الحالي:
+- Quality run `46171903672`: Success؛ 46/46 اختبار قواعد، npm audit دون ثغرات عالية، TypeScript Success، وProduction Build Success.
+- Playwright run `46171903661`: Success؛ 9/9 smoke checks.
+- Vercel Preview status: Success على `https://vercel.com/challenge16/challenge/2jgkzWiUJakUNhsL8U5AdzcFEL9K`.
+- هذه اختبارات ساكنة وsmoke فقط. لم تُنفذ اختبارات PostgreSQL أو اختبار حسابات مستقلة.
+
+بعد مزامنة PR #12 إلى الرأس `703df2d`:
+- Quality run `46172086343` وPlaywright run `46172086317` كانا In progress عند آخر قراءة.
+- Vercel Preview status أعاد Success. أعد التحقق من نتيجتي Actions قبل اعتبار PR #12 متحققاً على رأسه الجديد.
+
+### تدقيق أحدث للخصوصية والمجموعات
+
+- جدول `profiles` في قاعدة البيانات الحية يحوي فقط `id`, `display_name`, `avatar_url`, `created_at`, `updated_at`. سياسة القراءة تسمح لصاحب الملف أو للمستخدم الذي يشاركه تحدياً. لا يوجد نموذج صداقة، وهذا لا ينفذ مستويات D-062 (عام/أصدقاء/خاص).
+- PR #12 يقدم صفحة حساب ذاتية فقط؛ لا توجد صفحة ملف عام لمستخدم آخر. لا يجوز توسيع القراءة إلى مستخدمين آخرين قبل سياسات D-062.
+- لا توجد جداول مجموعات أو عضويات مجموعات أو علاقات أصدقاء. `challenge_members` يخص التحديات فقط، و`invitations` تحوي `challenge_id` وليس `group_id`. لذا D-078 وD-079 غير منفذين، ولا توجد بعد قاعدة بيانات أو واجهة يمكن التحقق منها لهذه القرارات.
+- Migration 015 `20261128172000_separate_general_xp_from_competition.sql` غير موجودة في سجل Supabase الحي؛ `user_xp_ledger` غير موجود. جميع 14 migrations السابقة مسجلة. لم نطبق أي SQL تغييري.
+- آخر Advisor أظهر تحذير 22 دالة SECURITY DEFINER قابلة لـauthenticated، من دون EXECUTE لـanon في نتائج الفحص، وتنبيه leaked-password protection معطل. تمت مراجعة مجموعة من دوال RPC الحساسة ووجدنا checks وsearch_path، لكن يلزم إتمام الاختبار السلوكي.
+- لم تتوفر في بيئة التنفيذ أدوات `psql` أو `postgres/initdb` أو Docker أو Supabase CLI. لم ننشئ فرع قاعدة بيانات أو مشروعاً جديداً. لم تُنفذ اختبارات PostgreSQL المعزولة أو اختبارات القبول بحسابات حقيقية.
+
+### آخر ما تم تنفيذه في هذه الدفعة
+
+1. إضافة عشرة اختبارات عقود أمان ساكنة إلى PR #6 وإصلاح assertion حتى نجح CI.
+2. إعادة مزامنة فرع PR #12 مع أساس PR #6 الجديد، مع الحفاظ على التغييرات الستة الخاصة بالملف الشخصي وCI.
+3. إضافة `docs/SECURITY_TEST_MATRIX.md` إلى فرع PR #7؛ يفصل الاختبار الساكن عن فحص DB الحي واختبارات PostgreSQL وقبول الحسابات المتعددة، ويسجل فجوات D-062 وD-078/D-079.
+4. لا تغييرات على main، ولا دمج PR، ولا DDL/DML أو migrations في Supabase، ولا تغييرات Auth أو بيانات.
+
+### الخطوة التالية
+
+- انتظر نتائج Quality وPlaywright النهائية على PR #12 commit `703df2d` ثم أصلح أي إخفاق.
+- نفذ الخطوة التالية المستقلة في D-062 بعد حسم تعريف علاقة الأصدقاء؛ لا تخمن نموذج صداقة نيابة عن صاحب المنتج.
+- ابدأ تصميم D-078/D-079 بعد حسم ما إذا كانت المجموعة كياناً مستقلاً وعضويتها منفصلة عن عضوية التحدي.
+- أبقِ migration 015 غير مطبقة حتى يتوفر PostgreSQL معزول دون تكاليف غير معتمدة، وتبقى أي قاعدة مشتركة خارج نطاق التطبيق دون موافقة صريحة.
