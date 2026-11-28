@@ -8,7 +8,8 @@
     "start": "next start",
     "typecheck": "tsc --noEmit",
     "test:rules": "node --test tests/*.test.mjs",
-    "test:e2e": "playwright test"
+    "test:e2e": "playwright test",
+    "test:postgres": "bash tests/postgres/run.sh"
   },
   "dependencies": {
     "@supabase/ssr": "^0.12.7",
