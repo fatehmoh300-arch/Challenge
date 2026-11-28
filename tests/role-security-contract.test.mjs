@@ -39,7 +39,7 @@ test("only the challenge owner can assign roles and delegated permissions", () =
   const body = functionBlock(security, "set_challenge_member_access");
   assert.match(body, /challenge_row\.owner_user_id\s*=\s*\(SELECT auth\.uid\(\)\)/i);
   assert.match(body, /p_role\s+NOT IN\s*\('moderator',\s*'assistant',\s*'member'\)/i);
-  assert.match(body, /permissions\s*<@\s*ARRAY\[/i);
+  assert.match(body, /COALESCE\(p_permissions, ARRAY\[\]::text\[\]\)\s*<@\s*ARRAY\[/i);
   assert.match(body, /'manage_rules'/);
   assert.match(body, /'complete_challenge'/);
   assert.match(body, /'archive_challenge'/);
