@@ -1147,8 +1147,10 @@ DECLARE
   v_history jsonb;
   v_xp integer;
 BEGIN
-  SELECT count(*), max(challenge_history), max(xp)
-  INTO v_count, v_history, v_xp
+  SELECT count(*) INTO v_count
+  FROM public.get_visible_profile('00000000-0000-0000-0000-000000000001'::uuid);
+
+  SELECT challenge_history, xp INTO v_history, v_xp
   FROM public.get_visible_profile('00000000-0000-0000-0000-000000000001'::uuid);
 
   IF v_count <> 1 THEN
