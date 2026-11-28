@@ -22,6 +22,7 @@ export type Challenge = {
   reading_book: string;
   weekly_reading_goal: number;
   owner_user_id: string;
+  require_completion_review: boolean;
 };
 
 export type ChallengeMembership = {
@@ -52,6 +53,8 @@ export type HabitCompletion = {
   quantity: number;
   points_awarded: number;
   log_date: string;
+  evidence_note: string | null;
+  review_status: 'approved' | 'pending' | 'rejected';
 };
 
 export type DailyLog = {

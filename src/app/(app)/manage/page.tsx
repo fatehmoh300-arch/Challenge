@@ -10,7 +10,8 @@ type MemberRow={user_id:string;display_name:string;avatar_url:string|null;role:"
 type MemberDraft={role:"owner"|"moderator"|"assistant"|"member";permissions:string[]};
 type JoinRequest={id:string;user_id:string;display_name:string;message:string;status:string;created_at:string};
 type GoalDraft={name:string;description:string;points:number;is_required:boolean;is_active:boolean};
-const permissions=[["manage_members","إدارة المشاركين"],["manage_rules","تعديل القواعد والأهداف"],["manage_join_requests","مراجعة طلبات الانضمام"],["moderate_posts","إدارة المنشورات والتعليقات"],["publish_posts","نشر الإعلانات الرسمية"],["complete_challenge","إنهاء التحدّي واعتماد النتائج"],["archive_challenge","أرشفة التحدّي"]];
+type ReviewQueueRow={completion_id:string;user_id:string;display_name:string;goal_name:string;log_date:string;evidence_note:string;points_snapshot:number;created_at:string};
+const permissions=[["manage_members","إدارة المشاركين"],["manage_rules","تعديل القواعد والأهداف"],["manage_join_requests","مراجعة طلبات الانضمام"],["moderate_posts","إدارة المنشورات والتعليقات"],["publish_posts","نشر الإعلانات الرسمية"],["complete_challenge","إنهاء التحدّي واعتماد النتائج"],["archive_challenge","أرشفة التحدّي"],["review_completions","مراجعة إثباتات الإنجاز"]];
 const emptyGoal:GoalDraft={name:"",description:"",points:1,is_required:true,is_active:true};
 
 export default function ManagePage(){
@@ -23,8 +24,11 @@ export default function ManagePage(){
   const canComplete=isOwner||membership?.permissions.includes("complete_challenge");
   const canArchive=isOwner||membership?.permissions.includes("archive_challenge");
   const canRequests=isOwner||membership?.permissions.includes("manage_join_requests");
+  const canReviewCompletions=isOwner||Boolean(membership?.permissions.includes("review_completions"));
   const [members,setMembers]=useState<MemberRow[]>([]);
   const [requests,setRequests]=useState<JoinRequest[]>([]);
+  const [reviewQueue,setReviewQueue]=useState<ReviewQueueRow[]>([]);
+  const [reviewRequired,setReviewRequired]=useState(Boolean(challenge?.require_completion_review));
   const [memberDrafts,setMemberDrafts]=useState<Record<string,MemberDraft>>({});
   const [goalDrafts,setGoalDrafts]=useState<Record<string,GoalDraft>>({});
   const [goal,setGoal]=useState<GoalDraft>(emptyGoal);
@@ -45,7 +49,7 @@ export default function ManagePage(){
 
   useEffect(()=>{
     if(!challenge)return;
-    setTitle(challenge.title);setDescription(challenge.description||"");setCategory(challenge.category||"عام");
+    setTitle(challenge.title);setDescription(challenge.description||"");setCategory(challenge.category||"عام");setReviewRequired(Boolean(challenge.require_completion_review));
     setStartDate(challenge.start_date);setEndDate(challenge.end_date);setVisibility(challenge.visibility);
     setDifficulty(challenge.difficulty);setJoinMode(challenge.join_mode);setMaxMembers(challenge.max_members);setStatus(challenge.status);
   },[challenge]);
@@ -60,16 +64,21 @@ export default function ManagePage(){
         const requestQuery=canRequests
           ? sb.rpc("get_challenge_join_requests",{p_challenge_id:challenge.id})
           : Promise.resolve({data:[],error:null});
-        const [memberResult,requestResult]=await Promise.all([memberQuery,requestQuery]);
+        const reviewQuery=canReviewCompletions
+          ? sb.rpc("get_completion_review_queue",{p_challenge_id:challenge.id})
+          : Promise.resolve({data:[],error:null});
+        const [memberResult,requestResult,reviewResult]=await Promise.all([memberQuery,requestQuery,reviewQuery]);
         if(!live)return;
         if(memberResult.error)throw memberResult.error;
         if(requestResult.error)throw requestResult.error;
+        if(reviewResult.error)throw reviewResult.error;
         const memberRows=(memberResult.data||[]) as MemberRow[];
         setMembers(memberRows);
         const drafts:Record<string,MemberDraft>={};
         memberRows.forEach(m=>drafts[m.user_id]={role:m.role??"member",permissions:m.permissions??[]});
         setMemberDrafts(drafts);
         setRequests(canRequests?(requestResult.data||[]) as JoinRequest[]:[]);
+        setReviewQueue(canReviewCompletions?(reviewResult.data||[]) as ReviewQueueRow[]:[]);
       } catch(cause) {
         if(live)setError(cause instanceof Error?cause.message:"تعذّر تحميل المشاركين وطلبات الانضمام.");
       } finally {
@@ -77,7 +86,7 @@ export default function ManagePage(){
       }
     };
     void load();return()=>{live=false;};
-  },[challenge?.id,canRequests]);
+  },[challenge?.id,canRequests,canReviewCompletions]);
 
   useEffect(()=>{
     const drafts:Record<string,GoalDraft>={};
@@ -95,6 +104,31 @@ export default function ManagePage(){
       });
       if(e)throw e;await refresh();setMessage("تم حفظ إعدادات التحدّي.");
     }catch(e){setError(e instanceof Error?e.message:"تعذّر حفظ الإعدادات.");}
+    finally{setBusy("");}
+  };
+
+  const saveReviewPolicy=async()=>{
+    if(!challenge||!canRules)return;
+    setBusy("review-policy");setError("");setMessage("");
+    try{
+      const {error:e}=await sb.rpc("set_challenge_completion_review",{p_challenge_id:challenge.id,p_required:reviewRequired});
+      if(e)throw e;
+      await refresh();
+      setMessage(reviewRequired?"تم تفعيل مراجعة إثباتات الإنجاز لهذا التحدّي.":"تم تعطيل مراجعة الإثباتات.");
+    }catch(e){setError(e instanceof Error?e.message:"تعذّر حفظ إعداد مراجعة الإنجازات.");}
+    finally{setBusy("");}
+  };
+
+  const decideCompletion=async(row:ReviewQueueRow,approve:boolean)=>{
+    setBusy(row.completion_id);setError("");setMessage("");
+    try{
+      const {error:e}=await sb.rpc("review_habit_completion",{
+        p_completion_id:row.completion_id,p_approve:approve,p_reviewer_note:""
+      });
+      if(e)throw e;
+      setReviewQueue(prev=>prev.filter(item=>item.completion_id!==row.completion_id));
+      setMessage(approve?"تم اعتماد الإنجاز وإضافة نقاطه إلى المنافسة.":"تم رفض الإثبات؛ لم تُحتسب نقاطه.");
+    }catch(e){setError(e instanceof Error?e.message:"تعذّرت مراجعة الإنجاز.");}
     finally{setBusy("");}
   };
 

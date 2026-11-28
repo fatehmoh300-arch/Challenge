@@ -1321,6 +1321,170 @@ END;
 $social_acl$;
 SELECT pg_catalog.set_config('request.jwt.claim.sub', '', false);
 
+
+
+-- D-083: evidence review is an independent delegated permission.
+BEGIN;
+SET LOCAL ROLE authenticated;
+SELECT pg_catalog.set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-000000000001', true);
+SELECT public.set_challenge_completion_review(
+  '10000000-0000-0000-0000-000000000001'::uuid, true
+);
+COMMIT;
+
+-- Evidence is mandatory when the challenge requires review. A forged
+-- client-supplied status/reviewer is overwritten by the BEFORE trigger.
+BEGIN;
+SET LOCAL ROLE authenticated;
+SELECT pg_catalog.set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-000000000004', true);
+SELECT public.test_expect_sqlstate(
+  'INSERT INTO public.habit_completions (challenge_id,user_id,habit_id,log_date) VALUES (''10000000-0000-0000-0000-000000000001''::uuid,''00000000-0000-0000-0000-000000000004''::uuid,''30000000-0000-0000-0000-000000000001''::uuid,CURRENT_DATE - 1)',
+  ARRAY['P0001']::text[]
+);
+INSERT INTO public.habit_completions (
+  challenge_id,user_id,habit_id,log_date,evidence_note,review_status,reviewed_by,reviewed_at
+) VALUES (
+  '10000000-0000-0000-0000-000000000001',
+  '00000000-0000-0000-0000-000000000004',
+  '30000000-0000-0000-0000-000000000001',
+  CURRENT_DATE - 1,
+  'أنجزت الهدف وأرفقت وصفاً نصياً لما قمت به.',
+  'approved',
+  '00000000-0000-0000-0000-000000000004',
+  pg_catalog.now()
+);
+SELECT id AS d083_member_completion_id
+FROM public.habit_completions
+WHERE challenge_id='10000000-0000-0000-0000-000000000001'
+  AND user_id='00000000-0000-0000-0000-000000000004'
+  AND habit_id='30000000-0000-0000-0000-000000000001'
+  AND log_date=CURRENT_DATE - 1
+\gset
+DO $d083_pending_insert$
+DECLARE v_status text; v_points integer; v_reviewer uuid; v_reviewed_at timestamptz;
+BEGIN
+  SELECT review_status,points_awarded,reviewed_by,reviewed_at
+  INTO v_status,v_points,v_reviewer,v_reviewed_at
+  FROM public.habit_completions
+  WHERE id=:'d083_member_completion_id'::uuid;
+  IF v_status <> 'pending' OR v_points <> 7 OR v_reviewer IS NOT NULL OR v_reviewed_at IS NOT NULL THEN
+    RAISE EXCEPTION 'Client could forge review status, reviewer or frozen points';
+  END IF;
+END;
+$d083_pending_insert$;
+SELECT public.test_expect_sqlstate(
+  pg_catalog.format('SELECT public.get_completion_review_queue(%L::uuid)', '10000000-0000-0000-0000-000000000001'),
+  ARRAY['P0001']::text[]
+);
+SELECT public.test_expect_sqlstate(
+  pg_catalog.format('SELECT public.review_habit_completion(%L::uuid,true,'''')', :'d083_member_completion_id'),
+  ARRAY['P0001']::text[]
+);
+COMMIT;
+
+-- A manage_rules assistant does not inherit review authority.
+BEGIN;
+SET LOCAL ROLE authenticated;
+SELECT pg_catalog.set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-000000000002', true);
+SELECT public.test_expect_sqlstate(
+  pg_catalog.format('SELECT public.review_habit_completion(%L::uuid,true,'''')', :'d083_member_completion_id'),
+  ARRAY['P0001']::text[]
+);
+COMMIT;
+
+-- The owner delegates the review permission explicitly; the assistant can
+-- then view the queue and approve another member's evidence.
+BEGIN;
+SET LOCAL ROLE authenticated;
+SELECT pg_catalog.set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-000000000001', true);
+SELECT public.set_challenge_member_access(
+  '10000000-0000-0000-0000-000000000001'::uuid,
+  '00000000-0000-0000-0000-000000000002'::uuid,
+  'assistant',
+  ARRAY['manage_rules','manage_join_requests','review_completions']::text[]
+);
+COMMIT;
+
+BEGIN;
+SET LOCAL ROLE authenticated;
+SELECT pg_catalog.set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-000000000002', true);
+DO $d083_assistant_queue$
+DECLARE v_count integer;
+BEGIN
+  SELECT COUNT(*) INTO v_count
+  FROM public.get_completion_review_queue('10000000-0000-0000-0000-000000000001'::uuid)
+  WHERE completion_id = :'d083_member_completion_id'::uuid;
+  IF v_count <> 1 THEN
+    RAISE EXCEPTION 'Explicit reviewer could not view the pending evidence';
+  END IF;
+END;
+$d083_assistant_queue$;
+SELECT public.review_habit_completion(:'d083_member_completion_id'::uuid,true,'مقبول');
+COMMIT;
+
+-- The approved evidence now contributes the frozen points; the reviewer is
+-- recorded, and no pending item remains for that completion.
+BEGIN;
+SET LOCAL ROLE authenticated;
+SELECT pg_catalog.set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-000000000002', true);
+DO $d083_approved_points$
+DECLARE v_status text; v_reviewer uuid; v_points integer; v_total integer; v_count integer;
+BEGIN
+  SELECT review_status,reviewed_by,points_awarded
+  INTO v_status,v_reviewer,v_points
+  FROM public.habit_completions
+  WHERE id=:'d083_member_completion_id'::uuid;
+  IF v_status <> 'approved' OR v_reviewer <> (SELECT auth.uid()) OR v_points <> 7 THEN
+    RAISE EXCEPTION 'Review approval did not persist the decision and original points';
+  END IF;
+  SELECT points,habits_done INTO v_total,v_count
+  FROM public.get_challenge_leaderboard('10000000-0000-0000-0000-000000000001'::uuid)
+  WHERE user_id='00000000-0000-0000-0000-000000000004';
+  IF v_total <> 14 OR v_count <> 2 THEN
+    RAISE EXCEPTION 'Approved evidence was not added to competition exactly once';
+  END IF;
+END;
+$d083_approved_points$;
+COMMIT;
+
+-- The challenge owner may not review their own completion, even though the
+-- owner has all challenge permissions implicitly.
+BEGIN;
+SET LOCAL ROLE authenticated;
+SELECT pg_catalog.set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-000000000001', true);
+INSERT INTO public.habit_completions (
+  challenge_id,user_id,habit_id,log_date,evidence_note
+) VALUES (
+  '10000000-0000-0000-0000-000000000001',
+  '00000000-0000-0000-0000-000000000001',
+  '30000000-0000-0000-0000-000000000001',
+  CURRENT_DATE - 1,
+  'إنجاز المالك الذي لا يجوز له اعتماده بنفسه.'
+);
+SELECT id AS d083_owner_completion_id
+FROM public.habit_completions
+WHERE challenge_id='10000000-0000-0000-0000-000000000001'
+  AND user_id='00000000-0000-0000-0000-000000000001'
+  AND habit_id='30000000-0000-0000-0000-000000000001'
+  AND log_date=CURRENT_DATE - 1
+\gset
+SELECT public.test_expect_sqlstate(
+  pg_catalog.format('SELECT public.review_habit_completion(%L::uuid,true,'''')', :'d083_owner_completion_id'),
+  ARRAY['P0001']::text[]
+);
+COMMIT;
+
+-- A moderator without review_completions cannot review another user's evidence.
+BEGIN;
+SET LOCAL ROLE authenticated;
+SELECT pg_catalog.set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-000000000003', true);
+SELECT public.test_expect_sqlstate(
+  pg_catalog.format('SELECT public.review_habit_completion(%L::uuid,true,'''')', :'d083_member_completion_id'),
+  ARRAY['P0001']::text[]
+);
+COMMIT;
+
+
 DROP FUNCTION public.test_expect_sqlstate(text, text[]);
 
 \echo 'PASS: isolated PostgreSQL migration and authorization integration tests'
