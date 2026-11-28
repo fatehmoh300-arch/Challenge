@@ -4,7 +4,7 @@ on:
   push:
     branches: [main]
   pull_request:
-    branches: [main]
+    branches: [main, feat/challenge-platform-foundation]
 
 jobs:
   e2e:
