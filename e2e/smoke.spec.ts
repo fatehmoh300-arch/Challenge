@@ -28,3 +28,29 @@ test.describe('CHALLENGE interactive & runtime checks', () => {
     expect(pageErrors).toEqual([]);
   });
 });
+
+
+test.describe('CHALLENGE phone-first authentication screen', () => {
+  test('signup form is reachable and fits a narrow mobile viewport', async ({ page }) => {
+    await page.setViewportSize({ width: 360, height: 800 });
+    const pageErrors: string[] = [];
+    page.on('pageerror', (error) => pageErrors.push(error.message));
+
+    const response = await page.goto('/login');
+    expect(response?.status()).toBeLessThan(500);
+    await expect(page.getByRole('button', { name: 'أنشئ حساباً' })).toBeVisible();
+    await page.getByRole('button', { name: 'أنشئ حساباً' }).click();
+
+    await expect(page.getByRole('heading', { name: 'أنشئ حسابك' })).toBeVisible();
+    await expect(page.getByPlaceholder('اسمك')).toBeVisible();
+    await expect(page.getByPlaceholder('name@example.com')).toBeVisible();
+    await expect(page.getByPlaceholder('٨ أحرف على الأقل')).toBeVisible();
+
+    const dimensions = await page.evaluate(() => ({
+      viewport: document.documentElement.clientWidth,
+      document: document.documentElement.scrollWidth,
+    }));
+    expect(dimensions.document).toBeLessThanOrEqual(dimensions.viewport);
+    expect(pageErrors).toEqual([]);
+  });
+});
