@@ -24,7 +24,7 @@ test("email confirmation exchanges the code and rejects unsafe redirect targets"
 
 test("authenticated app reads only profile columns installed by the release migrations", () => {
   assert.match(provider, /\.select\("id,display_name,avatar_url,profile_visibility"\)/);
-  assert.match(privacy, /add column if not exists profile_visibility/);
+  assert.match(privacy, /ADD COLUMN profile_visibility/);
   assert.match(privacy, /profile_visibility in \('public','friends','private'\)/);
 });
 
