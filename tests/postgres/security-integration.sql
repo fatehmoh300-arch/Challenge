@@ -1324,11 +1324,40 @@ SELECT pg_catalog.set_config('request.jwt.claim.sub', '', false);
 
 
 -- D-083: evidence review is an independent delegated permission.
+-- This dedicated active fixture is separate from the earlier challenge,
+-- which has already been completed by the XP-ledger regression tests.
+INSERT INTO public.challenges (
+  id, title, owner_user_id, start_date, end_date, visibility, status,
+  join_mode, max_members, member_count
+) VALUES (
+  '10000000-0000-0000-0000-000000000003',
+  'Completion review test',
+  '00000000-0000-0000-0000-000000000001',
+  CURRENT_DATE - 1, CURRENT_DATE + 7,
+  'public', 'active', 'open', 10, 4
+);
+
+INSERT INTO public.challenge_members (challenge_id,user_id,role,permissions) VALUES
+  ('10000000-0000-0000-0000-000000000003','00000000-0000-0000-0000-000000000001','owner',ARRAY[]::text[]),
+  ('10000000-0000-0000-0000-000000000003','00000000-0000-0000-0000-000000000002','assistant',ARRAY['manage_rules','manage_join_requests']::text[]),
+  ('10000000-0000-0000-0000-000000000003','00000000-0000-0000-0000-000000000003','moderator',ARRAY['moderate_posts']::text[]),
+  ('10000000-0000-0000-0000-000000000003','00000000-0000-0000-0000-000000000004','member',ARRAY[]::text[]);
+
+INSERT INTO public.habits (
+  id,challenge_id,habit_key,name,description,sort_order,is_fasting,points,
+  is_required,is_active,active_from,active_until
+) VALUES (
+  '30000000-0000-0000-0000-000000000002',
+  '10000000-0000-0000-0000-000000000003',
+  'review_goal','Review goal','Evidence review fixture',1,false,7,true,true,
+  CURRENT_DATE - 1,NULL
+);
+
 BEGIN;
 SET LOCAL ROLE authenticated;
 SELECT pg_catalog.set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-000000000001', true);
 SELECT public.set_challenge_completion_review(
-  '10000000-0000-0000-0000-000000000001'::uuid, true
+  '10000000-0000-0000-0000-000000000003'::uuid, true
 );
 COMMIT;
 
@@ -1338,15 +1367,15 @@ BEGIN;
 SET LOCAL ROLE authenticated;
 SELECT pg_catalog.set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-000000000004', true);
 SELECT public.test_expect_sqlstate(
-  'INSERT INTO public.habit_completions (challenge_id,user_id,habit_id,log_date) VALUES (''10000000-0000-0000-0000-000000000001''::uuid,''00000000-0000-0000-0000-000000000004''::uuid,''30000000-0000-0000-0000-000000000001''::uuid,CURRENT_DATE - 1)',
+  'INSERT INTO public.habit_completions (challenge_id,user_id,habit_id,log_date) VALUES (''10000000-0000-0000-0000-000000000003''::uuid,''00000000-0000-0000-0000-000000000004''::uuid,''30000000-0000-0000-0000-000000000002''::uuid,CURRENT_DATE - 1)',
   ARRAY['P0001']::text[]
 );
 INSERT INTO public.habit_completions (
   challenge_id,user_id,habit_id,log_date,evidence_note,review_status,reviewed_by,reviewed_at
 ) VALUES (
-  '10000000-0000-0000-0000-000000000001',
+  '10000000-0000-0000-0000-000000000003',
   '00000000-0000-0000-0000-000000000004',
-  '30000000-0000-0000-0000-000000000001',
+  '30000000-0000-0000-0000-000000000002',
   CURRENT_DATE - 1,
   'أنجزت الهدف وأرفقت وصفاً نصياً لما قمت به.',
   'approved',
@@ -1355,9 +1384,9 @@ INSERT INTO public.habit_completions (
 );
 SELECT id AS d083_member_completion_id
 FROM public.habit_completions
-WHERE challenge_id='10000000-0000-0000-0000-000000000001'
+WHERE challenge_id='10000000-0000-0000-0000-000000000003'
   AND user_id='00000000-0000-0000-0000-000000000004'
-  AND habit_id='30000000-0000-0000-0000-000000000001'
+  AND habit_id='30000000-0000-0000-0000-000000000002'
   AND log_date=CURRENT_DATE - 1
 \gset
 SELECT pg_catalog.set_config('test.d083_member_completion_id', :'d083_member_completion_id', true);
@@ -1375,7 +1404,7 @@ BEGIN
 END;
 $d083_pending_insert$;
 SELECT public.test_expect_sqlstate(
-  pg_catalog.format('SELECT public.get_completion_review_queue(%L::uuid)', '10000000-0000-0000-0000-000000000001'),
+  pg_catalog.format('SELECT public.get_completion_review_queue(%L::uuid)', '10000000-0000-0000-0000-000000000003'),
   ARRAY['P0001']::text[]
 );
 SELECT public.test_expect_sqlstate(
@@ -1400,7 +1429,7 @@ BEGIN;
 SET LOCAL ROLE authenticated;
 SELECT pg_catalog.set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-000000000001', true);
 SELECT public.set_challenge_member_access(
-  '10000000-0000-0000-0000-000000000001'::uuid,
+  '10000000-0000-0000-0000-000000000003'::uuid,
   '00000000-0000-0000-0000-000000000002'::uuid,
   'assistant',
   ARRAY['manage_rules','manage_join_requests','review_completions']::text[]
@@ -1416,7 +1445,7 @@ DECLARE v_count integer; v_id uuid;
 BEGIN
   v_id := NULLIF(pg_catalog.current_setting('test.d083_member_completion_id', true), '')::uuid;
   SELECT COUNT(*) INTO v_count
-  FROM public.get_completion_review_queue('10000000-0000-0000-0000-000000000001'::uuid)
+  FROM public.get_completion_review_queue('10000000-0000-0000-0000-000000000003'::uuid)
   WHERE completion_id = v_id;
   IF v_count <> 1 THEN
     RAISE EXCEPTION 'Explicit reviewer could not view the pending evidence';
@@ -1444,13 +1473,64 @@ BEGIN
     RAISE EXCEPTION 'Review approval did not persist the decision and original points';
   END IF;
   SELECT points,habits_done INTO v_total,v_count
-  FROM public.get_challenge_leaderboard('10000000-0000-0000-0000-000000000001'::uuid)
+  FROM public.get_challenge_leaderboard('10000000-0000-0000-0000-000000000003'::uuid)
   WHERE user_id='00000000-0000-0000-0000-000000000004';
-  IF v_total <> 14 OR v_count <> 2 THEN
+  IF v_total <> 7 OR v_count <> 1 THEN
     RAISE EXCEPTION 'Approved evidence was not added to competition exactly once';
   END IF;
 END;
 $d083_approved_points$;
+COMMIT;
+
+-- A reviewer can also reject evidence; a rejected row remains outside the leaderboard.
+BEGIN;
+SET LOCAL ROLE authenticated;
+SELECT pg_catalog.set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-000000000003', true);
+INSERT INTO public.habit_completions (
+  challenge_id,user_id,habit_id,log_date,evidence_note
+) VALUES (
+  '10000000-0000-0000-0000-000000000003',
+  '00000000-0000-0000-0000-000000000003',
+  '30000000-0000-0000-0000-000000000002',
+  CURRENT_DATE - 1,
+  'أنجزت الهدف وأقدّم هذا الوصف للمراجعة.'
+);
+SELECT id AS d083_rejected_completion_id
+FROM public.habit_completions
+WHERE challenge_id='10000000-0000-0000-0000-000000000003'
+  AND user_id='00000000-0000-0000-0000-000000000003'
+  AND habit_id='30000000-0000-0000-0000-000000000002'
+  AND log_date=CURRENT_DATE - 1
+\gset
+COMMIT;
+
+BEGIN;
+SET LOCAL ROLE authenticated;
+SELECT pg_catalog.set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-000000000001', true);
+SELECT public.review_habit_completion(:'d083_rejected_completion_id'::uuid,false,'الإثبات غير كافٍ');
+COMMIT;
+
+BEGIN;
+SET LOCAL ROLE authenticated;
+SELECT pg_catalog.set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-000000000001', true);
+SELECT pg_catalog.set_config('test.d083_rejected_completion_id', :'d083_rejected_completion_id', true);
+DO $d083_rejected_points$
+DECLARE v_status text; v_total integer; v_count integer;
+BEGIN
+  SELECT review_status INTO v_status
+  FROM public.habit_completions
+  WHERE id = NULLIF(pg_catalog.current_setting('test.d083_rejected_completion_id', true), '')::uuid;
+  IF v_status <> 'rejected' THEN
+    RAISE EXCEPTION 'Reviewer rejection was not persisted';
+  END IF;
+  SELECT points,habits_done INTO v_total,v_count
+  FROM public.get_challenge_leaderboard('10000000-0000-0000-0000-000000000003'::uuid)
+  WHERE user_id='00000000-0000-0000-0000-000000000003';
+  IF v_total <> 0 OR v_count <> 0 THEN
+    RAISE EXCEPTION 'Rejected evidence contributed to competition points';
+  END IF;
+END;
+$d083_rejected_points$;
 COMMIT;
 
 -- The challenge owner may not review their own completion, even though the
@@ -1461,17 +1541,17 @@ SELECT pg_catalog.set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-0
 INSERT INTO public.habit_completions (
   challenge_id,user_id,habit_id,log_date,evidence_note
 ) VALUES (
-  '10000000-0000-0000-0000-000000000001',
+  '10000000-0000-0000-0000-000000000003',
   '00000000-0000-0000-0000-000000000001',
-  '30000000-0000-0000-0000-000000000001',
+  '30000000-0000-0000-0000-000000000002',
   CURRENT_DATE - 1,
   'إنجاز المالك الذي لا يجوز له اعتماده بنفسه.'
 );
 SELECT id AS d083_owner_completion_id
 FROM public.habit_completions
-WHERE challenge_id='10000000-0000-0000-0000-000000000001'
+WHERE challenge_id='10000000-0000-0000-0000-000000000003'
   AND user_id='00000000-0000-0000-0000-000000000001'
-  AND habit_id='30000000-0000-0000-0000-000000000001'
+  AND habit_id='30000000-0000-0000-0000-000000000002'
   AND log_date=CURRENT_DATE - 1
 \gset
 SELECT pg_catalog.set_config('test.d083_owner_completion_id', :'d083_owner_completion_id', true);
