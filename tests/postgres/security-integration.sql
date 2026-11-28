@@ -846,6 +846,79 @@ BEGIN
 END;
 $public_profile_access$;
 
+-- Followers do not receive friends-only profile access without mutual acceptance.
+BEGIN;
+SET LOCAL ROLE authenticated;
+SELECT pg_catalog.set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-000000000005', true);
+SELECT public.follow_user('00000000-0000-0000-0000-000000000001'::uuid);
+COMMIT;
+SELECT pg_catalog.set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-000000000005', false);
+DO $follower_is_not_friend$
+BEGIN
+ IF public.can_view_profile('00000000-0000-0000-0000-000000000001'::uuid) THEN
+   RAISE EXCEPTION 'A one-way follower received friends-only profile access';
+ END IF;
+END;
+$follower_is_not_friend$;
+
+-- Request owners can cancel; recipients can decline; third parties cannot cancel.
+BEGIN;
+SET LOCAL ROLE authenticated;
+SELECT pg_catalog.set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-000000000002', true);
+SELECT public.send_friend_request('00000000-0000-0000-0000-000000000005'::uuid) AS cancel_request_id
+\gset
+SELECT public.cancel_friend_request(:'cancel_request_id'::uuid);
+DO $cancelled_request_state$
+DECLARE v_rows integer;
+BEGIN
+ SELECT COUNT(*) INTO v_rows
+ FROM public.user_friend_requests
+ WHERE requester_id='00000000-0000-0000-0000-000000000002'
+   AND recipient_id='00000000-0000-0000-0000-000000000005'
+   AND status='canceled' AND responded_at IS NOT NULL;
+ IF v_rows <> 1 THEN RAISE EXCEPTION 'Requester cancellation was not persisted'; END IF;
+END;
+$cancelled_request_state$;
+COMMIT;
+
+BEGIN;
+SET LOCAL ROLE authenticated;
+SELECT pg_catalog.set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-000000000002', true);
+SELECT public.send_friend_request('00000000-0000-0000-0000-000000000005'::uuid) AS decline_request_id
+\gset
+COMMIT;
+
+BEGIN;
+SET LOCAL ROLE authenticated;
+SELECT pg_catalog.set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-000000000001', true);
+SELECT public.test_expect_sqlstate(
+ pg_catalog.format('SELECT public.cancel_friend_request(%L::uuid)', :'decline_request_id'),
+ ARRAY['P0001']::text[]
+);
+COMMIT;
+
+BEGIN;
+SET LOCAL ROLE authenticated;
+SELECT pg_catalog.set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-000000000005', true);
+SELECT public.respond_friend_request(:'decline_request_id'::uuid, false);
+DO $declined_request_state$
+DECLARE v_rows integer;
+BEGIN
+ SELECT COUNT(*) INTO v_rows
+ FROM public.user_friend_requests
+ WHERE requester_id='00000000-0000-0000-0000-000000000002'
+   AND recipient_id='00000000-0000-0000-0000-000000000005'
+   AND status='declined' AND responded_at IS NOT NULL;
+ IF v_rows <> 1 THEN RAISE EXCEPTION 'Recipient rejection was not persisted'; END IF;
+ SELECT COUNT(*) INTO v_rows
+ FROM public.user_friendships
+ WHERE user_low_id='00000000-0000-0000-0000-000000000002'
+   AND user_high_id='00000000-0000-0000-0000-000000000005';
+ IF v_rows <> 0 THEN RAISE EXCEPTION 'Declining a request created a friendship'; END IF;
+END;
+$declined_request_state$;
+COMMIT;
+
 DO $social_acl$
 BEGIN
  IF pg_catalog.has_function_privilege('anon','public.follow_user(uuid)','EXECUTE')
