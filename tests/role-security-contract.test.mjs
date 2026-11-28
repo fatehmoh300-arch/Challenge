@@ -141,3 +141,36 @@ test("assistant and moderator authority comes only from explicit permissions", (
     /challenge_comments_author_or_moderator_delete[\s\S]*?has_challenge_permission\(challenge_id,\s*'moderate_posts'\)/i,
   );
 });
+
+
+test("challenge row updates are restricted to the two legacy reading settings", () => {
+  assert.match(
+    security,
+    /REVOKE ALL PRIVILEGES ON TABLE public\.challenges FROM authenticated/i,
+  );
+  assert.match(
+    security,
+    /GRANT UPDATE\s*\(reading_book, weekly_reading_goal\)\s+ON TABLE public\.challenges TO authenticated/i,
+  );
+  assert.doesNotMatch(
+    security,
+    /GRANT UPDATE\s+ON TABLE public\.challenges TO authenticated/i,
+  );
+});
+
+test("official announcement permission guard is restrictive, not an independent allow policy", () => {
+  assert.match(
+    security,
+    /CREATE POLICY challenge_posts_announcement_permission_guard[\s\S]*?AS RESTRICTIVE[\s\S]*?FOR INSERT[\s\S]*?WITH CHECK\s*\([\s\S]*?NOT is_announcement[\s\S]*?has_challenge_permission\(challenge_id,\s*'publish_posts'\)/i,
+  );
+  assert.match(
+    foundation,
+    /CREATE POLICY challenge_posts_member_insert[\s\S]*?FOR INSERT[\s\S]*?WITH CHECK\s*\([\s\S]*?author_id\s*=\s*\(select auth\.uid\(\)\)[\s\S]*?is_challenge_member\(challenge_id\)/i,
+  );
+});
+
+test("challenge leaderboard RPC checks caller membership before returning competition rows", () => {
+  const leaderboard = functionBlock(security, "get_challenge_leaderboard");
+  assert.match(leaderboard, /IF\s+NOT\s+public\.is_challenge_member\(p_challenge_id\)\s+THEN/i);
+  assert.match(leaderboard, /WHERE member_row\.challenge_id\s*=\s*p_challenge_id/i);
+});
