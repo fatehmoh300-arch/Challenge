@@ -7,7 +7,7 @@ test.describe('CHALLENGE core routes smoke check', () => {
     await expect(page.locator('body')).toBeVisible();
   });
 
-  for (const route of ['/dashboard', '/daily', '/competition', '/calendar', '/stats', '/review', '/settings']) {
+  for (const route of ['/dashboard', '/daily', '/competition', '/calendar', '/stats', '/review', '/settings', '/profile']) {
     test(`route ${route} renders or redirects cleanly without 500 error`, async ({ page }) => {
       const response = await page.goto(route);
       expect(response?.status()).toBeLessThan(500);
