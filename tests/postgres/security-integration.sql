@@ -185,6 +185,21 @@ BEGIN
     ARRAY['manage_rules', 'manage_join_requests']::text[]
   );
 
+  INSERT INTO public.daily_logs (challenge_id, user_id, log_date)
+  VALUES (
+    '10000000-0000-0000-0000-000000000001',
+    '00000000-0000-0000-0000-000000000001',
+    CURRENT_DATE
+  );
+
+  INSERT INTO public.reading_logs (
+    challenge_id, user_id, log_date, pages_read, book_title
+  ) VALUES (
+    '10000000-0000-0000-0000-000000000001',
+    '00000000-0000-0000-0000-000000000001',
+    CURRENT_DATE, 12, 'Owner private reading log'
+  );
+
   UPDATE public.profiles
   SET display_name = 'Owner Updated'
   WHERE id = '00000000-0000-0000-0000-000000000001';
@@ -442,6 +457,22 @@ BEGIN
   END IF;
 
   SELECT COUNT(*) INTO v_rows
+  FROM public.daily_logs
+  WHERE challenge_id = '10000000-0000-0000-0000-000000000001'
+    AND user_id = '00000000-0000-0000-0000-000000000001';
+  IF v_rows <> 0 THEN
+    RAISE EXCEPTION 'Member can read another participant''s daily logs';
+  END IF;
+
+  SELECT COUNT(*) INTO v_rows
+  FROM public.reading_logs
+  WHERE challenge_id = '10000000-0000-0000-0000-000000000001'
+    AND user_id = '00000000-0000-0000-0000-000000000001';
+  IF v_rows <> 0 THEN
+    RAISE EXCEPTION 'Member can read another participant''s personal reading logs';
+  END IF;
+
+  SELECT COUNT(*) INTO v_rows
   FROM public.habit_completions
   WHERE user_id = '00000000-0000-0000-0000-000000000001';
   IF v_rows <> 0 THEN
@@ -518,6 +549,16 @@ BEGIN
 
   PERFORM public.test_expect_sqlstate(
     'SELECT * FROM public.get_challenge_leaderboard(''10000000-0000-0000-0000-000000000002''::uuid)',
+    ARRAY['P0001']::text[]
+  );
+
+  PERFORM public.test_expect_sqlstate(
+    'SELECT public.request_join_challenge(''10000000-0000-0000-0000-000000000002''::uuid, ''Private invite bypass attempt'')',
+    ARRAY['P0001']::text[]
+  );
+
+  PERFORM public.test_expect_sqlstate(
+    'SELECT public.join_public_challenge(''10000000-0000-0000-0000-000000000002''::uuid)',
     ARRAY['P0001']::text[]
   );
 
