@@ -269,3 +269,50 @@
 3. مواصلة مراجعة D-062: العلاقة بين الأصدقاء غير محددة بعد، وبيانات لوحة الترتيب أوسع من الملف الشخصي الذاتي. يلزم قرار منتج قبل تغيير نطاق ظهور هذه البيانات.
 4. مواصلة D-078/D-079 بعد حسم أن المجموعة كيان مستقل عن التحدي، لأن نموذج المجموعة غير موجود في قاعدة البيانات.
 5. لا تطبق migration 015 أو 016 على أي قاعدة مشتركة أو إنتاجية دون موافقة صريحة.
+
+
+## تحقق ختامي للدفعة — 28 نوفمبر 2026، بعد إضافة اختبار anon وSECURITY DEFINER
+
+### أحدث رؤوس GitHub
+
+- `main`: `17c534106920c53547f72527ec2db8486245d7fa`، لم يتغير.
+- PR #5: Open / Draft / mergeable؛ `feat/challenge-platform-foundation → main`؛ الرأس `8c3cb17666e004f84a80f0d9159affefd946d4ac`.
+- PR #6: Open / Draft / mergeable؛ `fix/challenge-security-scoring-integrity → feat/challenge-platform-foundation`؛ الرأس `931b97d059754cee0e0b30252275268d3c607b22`.
+- PR #12: Open / Draft / mergeable؛ `feat/competitive-self-profile → fix/challenge-security-scoring-integrity`؛ الرأس `f12d1407d6cd5e6a4f287c9558e1deadbf34ea73`. مقارنة الرأس مع PR #6: ahead 8 / behind 0.
+- PR #7: Open / Ready for review / mergeable؛ `chore/professional-workspace-setup → main`؛ الرأس `b4e89727f83a8a2898aa956fe40172db3bb9d23f`.
+- لم يُدمج أي PR إلى main، ولا تزال PR #5/#6/#12 مسودات.
+
+### تعزيز الاختبار الأمني الإضافي
+
+أضيف إلى `tests/postgres/security-integration.sql`:
+- فحص كتالوج PostgreSQL لكل دوال SECURITY DEFINER في public: لا يسمح لأي منها بالتنفيذ من anon/PUBLIC، وكل دالة لها `search_path` مثبت.
+- جلسة منفصلة بدور `anon`: لا تقرأ أي تحدٍّ خاص، ولا تستطيع استدعاء RPC لوحة الترتيب المحمي للمستخدمين المسجلين.
+- تم تشغيل هذا التحديث على PR #6 وعلى PR #12، واجتازا خطوة PostgreSQL.
+
+نتائج PR #6 head `931b97d`:
+- Quality run `46174200117`: Success.
+- Playwright run `46174200121`: Success.
+- خطوة PostgreSQL المعزولة: Success، مع فحص anon وSECURITY DEFINER.
+- 54/54 اختبار قواعد، npm audit صفر ثغرات عالية، TypeScript وProduction build Success.
+- Vercel Preview Success.
+
+نتائج PR #12 head `f12d140` بعد إصلاح workflow:
+- Quality run `46174316356`: Success.
+- Playwright run `46174316330`: Success.
+- خطوة PostgreSQL المعزولة: Success؛ اختبار قواعد 56/56؛ npm audit صفر ثغرات عالية؛ TypeScript وProduction build Success.
+- Playwright: 10/10 smoke checks (يشمل صفحة الملف الشخصي الذاتية).
+- Vercel Preview Success.
+- اكتُشف أثناء المراجعة أن نسخ workflow القديم إلى فرع PR #12 كان قد أسقط خدمة PostgreSQL من Quality CI. تم تصحيح `.github/workflows/quality-checks.yml` على فرع PR #12 ليرث PostgreSQL 17 المعزول من PR #6 مع الاحتفاظ بمحفز فرع الملف الشخصي. التحقق على الرأس f12d يثبت أن خطوة PostgreSQL عادت ونجحت. لا تعتمد على نتائج الرأس السابق `da418` وحدها بعد هذا التصحيح.
+
+نتائج PR #7 head `b4e8972`:
+- Quality run `46173960247`: Success، 11/11 اختبارات، npm audit صفر ثغرات عالية، TypeScript وProduction build Success.
+- Playwright run `46173960180`: Success، 9/9 smoke checks.
+- Vercel Preview Success.
+
+### الحدود الحالية
+
+- نجاح PostgreSQL هنا خاص بقاعدة CI مؤقتة مع fixture توافقية صغيرة لـSupabase Auth. لم تُطبق migrations 015 أو 016 على مشروع Supabase الحي الذي لا يزال يسجل 14 migration.
+- هذا لا يثبت تكامل Storage/Auth المستضاف، ولا اختبار Android أو أداء 50 مشاركاً.
+- D-062 ما زال ينتظر تعريف نموذج الصداقة وحدود ظهور مؤشرات المنافسة في leaderboard.
+- D-078/D-079 ما زالا ينتظران تحديد نموذج المجموعة المستقل؛ لا يوجد جدول أو واجهة مجموعة في القاعدة الحالية.
+- لم يتم دمج PR #5 أو #6 أو #7 أو #12، ولم يتغير نظام المصادقة أو بيانات المستخدمين.
