@@ -159,3 +159,30 @@ RPC `get_challenge_leaderboard` يتحقق من عضوية المستدعي قب
 - D-062 لم ينفذ بعد. سياسة profiles الحية تسمح بمن يشارك المستخدم التحدي برؤية صف الملف التعريفي؛ ولا توجد علاقة صداقة أو أعمدة privacy. لا تعرض صفحة عامة لمستخدم آخر حتى حسم علاقة الأصدقاء وحدود رؤية leaderboard.
 - لوحة الترتيب للعضو تعيد المؤشرات التنافسية لأعضاء نفس التحدي. هذا مقصود للمنافسة حالياً، لكن أثر خيار «خاص» أو «للأصدقاء فقط» على هذه الحقول يحتاج قراراً صريحاً.
 - D-078/D-079 غير منفذين؛ لا يوجد كيان group أو group_members أو group roles أو group invitations في القاعدة.
+
+## اختبار anon وSECURITY DEFINER — تم التحقق فعلياً
+
+أضيفت إلى tests/postgres/security-integration.sql اختبارات قاعدة بيانات إضافية:
+- تفحص كل SECURITY DEFINER function في public، وتفشل إذا كان has_function_privilege('anon', function, 'EXECUTE') صحيحاً؛ هذا يكشف التنفيذ المباشر أو التنفيذ الموروث من PUBLIC.
+- تتحقق من وجود search_path مثبت لكل دالة SECURITY DEFINER.
+- تنشئ جلسة بدور anon وتتحقق من عدم كشف صفوف التحديات الخاصة ومن رفض استدعاء RPC لوحة الترتيب المخصص للمستخدمين المسجلين.
+
+على رأس PR #6 931b97d059754cee0e0b30252275268d3c607b22 نجحت Quality وPlaywright وVercel؛ خطوة PostgreSQL نجحت، وفحوص القواعد 54/54.
+
+على رأس PR #12 f12d1407d6cd5e6a4f287c9558e1deadbf34ea73 نجحت Quality وPlaywright وVercel؛ خطوة PostgreSQL نجحت، وفحوص القواعد 56/56، وPlaywright 10/10. تم التأكد من أن Workflow PR #12 يحتوي بالفعل على خدمة PostgreSQL 17 بعد تصحيح workflow كان قد فقد هذا الجزء عند مزامنة فرع الملف الشخصي.
+
+### فصل أنواع التحقق
+
+- ساكن: 54/54 على PR #6، و56/56 على PR #12؛ هذه assertions على قواعد التطبيق وملفات migration.
+- PostgreSQL runtime معزول: نجاح فعلي بتطبيق 16 migration على PostgreSQL 17 مؤقت وتنفيذ سيناريوهات owner/assistant/moderator/member/non-member/anon، RLS، GRANT، trigger، idempotency، XP، comments وSECURITY DEFINER.
+- Playwright: PR #6 9/9، PR #12 10/10، PR #7 9/9. جميعها smoke checks للمسارات والـruntime، ولا تثبت قبولاً كاملاً بحسابات المستخدمين الحقيقية.
+- Supabase المستضافة: فحص كتالوج قراءة فقط. لا يزال سجل المشروع المتصل يحتوي 14 migration، ولا يوجد user_xp_ledger؛ لم يطبق 015 أو 016.
+- قبول حسابات حقيقية / Auth / Storage / Android / 50 مستخدماً: لم ينفذ بعد.
+
+### أحدث سلسلة الفروع
+
+- #5: feat/challenge-platform-foundation → main, head 8c3cb17.
+- #6: fix/challenge-security-scoring-integrity → feat/challenge-platform-foundation, head 931b97d.
+- #12: feat/competitive-self-profile → fix/challenge-security-scoring-integrity, head f12d140, ahead 8 / behind 0.
+- #7: chore/professional-workspace-setup → main, head b4e8972.
+- كل PR ما زال مفتوحاً؛ #5/#6/#12 Draft، و#7 Ready for review. لم يحدث دمج إلى main.
