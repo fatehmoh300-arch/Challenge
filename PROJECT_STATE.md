@@ -658,3 +658,69 @@ main بقي عند 17c534106920c53547f72527ec2db8486245d7fa؛ لا يوجد دم
 3. مراجعة أمنية لرفع الصور وسياسات Supabase Storage قبل تنفيذها.
 4. اختبار Android فعلي واختبار ضغط حتى 50 مشاركاً وتقدير موارد الخطة المجانية.
 5. مراجعة ترتيب سلسلة PRs #5 → #6 → #12 → #13، وإبقاء كل PR دون دمج حتى موافقة المستخدم.
+
+
+## لقطة مرجعية محدثة — 28 نوفمبر 2026، إعادة تحقق مستقلة
+
+هذه اللقطة هي المرجع التنفيذي الأحدث في هذا الملف، وتستبدل أي حالة أقدم أو متعارضة في السجل التاريخي أعلاه.
+
+### الحالة الفعلية للمستودع
+
+- `main`: `17c534106920c53547f72527ec2db8486245d7fa`. نشر Production ما زال على هذا الرأس.
+- الفروع المفتوحة الأساسية:
+  - PR #5: `feat/challenge-platform-foundation`، HEAD `8c3cb17666e004f84a80f0d9159affefd946d4ac`، إلى `main`، Open / Draft.
+  - PR #6: `fix/challenge-security-scoring-integrity`، HEAD `70fde5176a4b323d577e9de1aec4714114dca405`، إلى فرع PR #5، Open / Draft.
+  - PR #12: `feat/competitive-self-profile`، HEAD `44241a13db986ab6047100b2deed63942c286751`، إلى فرع PR #6، Open / Draft.
+  - PR #13: `feat/social-relationships-privacy`، HEAD `335f5a77b14ca0dc6a1abe8494ff5ed86ecab20a`، إلى فرع PR #12، Open / Draft.
+  - PR #7: `chore/professional-workspace-setup`، HEAD قبل تحديث هذه الوثائق `f1af7a778e6dcbadbf137794c1847db02b0ab005`، إلى `main`، Open / Ready for review.
+- مقارنة Git الحالية أظهرت أن PR #7 متقدم 51 commit على `main` ومتأخر عنه بصفر commits. لا توجد حاجة إلى إعادة تأسيس فرعه على `main`، رغم أن حقل base SHA المسجل في بيانات PR قديم.
+- سلسلة التبعيات الصحيحة للميزات هي #5 ← #6 ← #12 ← #13. لا تدمج أو تعِد توجيه أي PR تلقائياً.
+- الفروع القديمة/المساعدة الأخرى التي لا تملك PR نشطاً لا تُدمج أو تُحذف دون مراجعة مستقلة.
+
+### GitHub Actions على رؤوس PRs التي أعيد التحقق منها
+
+| PR | Quality | Playwright |
+|---|---|---|
+| #5 | 46165837430 — Success | 46165837432 — Success |
+| #6 | 46174936463 — Success | 46174936466 — Success |
+| #7 | 46188423402 — Success | 46188423440 — Success |
+| #12 | 46175050275 — Success | 46175050254 — Success |
+| #13 | 46188253931 — Success | 46188253921 — Success |
+
+اختبارات Playwright المذكورة هي smoke checks للمسارات؛ لا تُعد قبولاً كاملاً للمصادقة أو العلاقات الاجتماعية بحسابات التطبيق أو Android.
+
+### Vercel
+
+- Production: READY على `main` وcommit `17c534106920c53547f72527ec2db8486245d7fa`.
+- Preview: رؤوس PR #5 و#6 و#12 أعادت READY.
+- لم يُعثر على Preview مطابق لرأس PR #7 `f1af7a7` ولا لرأس PR #13 `335f5a7` عند الفحص المحدد بالـSHA. سبق أن أبلغ Vercel عن حد `api-deployments-free-per-day` على PR #13.
+- لا تسجل Preview أقدم على أنه نشر لرأس الفرع الحالي.
+
+### Supabase المتصلة — قراءة فقط
+
+- المشروع النشط `clwojdttvbembtfytrbi`، الحالة ACTIVE_HEALTHY، PostgreSQL 17.12.0.000، المنطقة eu-central-1.
+- 14 migration مسجلة، من `20261127034306` إلى `20261127150633`.
+- 13 جدولاً في public، وRLS مفعّل على جميعها.
+- لا يوجد دليل يثبت أن هذه القاعدة هي نفسها المستخدمة في Vercel Production.
+- migrations 015 و016 في PR #6، و017–020 في PR #13؛ كلها غير مطبقة على قاعدة Supabase المتصلة.
+- اختبارات CI على PostgreSQL 17 معزول تطبق سلسلة migrations التطويرية وتنجح، لكنها لا تغيّر قاعدة Supabase المتصلة.
+
+### ما أُنجز في فروع التطوير وما لم يصل إلى قاعدة Supabase
+
+- PR #6 يتضمن 015 لفصل XP بدفتر `user_xp_ledger` مع أحداث `pending_policy`، و016 لتضييق صلاحيات أعمدة profiles.
+- PR #13 يتضمن 017 للعلاقات، و018 لخصوصية صف profile، و019 لتطبيق D-082، و020 لقراءة الملف عبر `get_visible_profile`.
+- في قاعدة Supabase المتصلة لا يزال `get_my_progress` و`refresh_user_achievements` يحسبان XP من `points_awarded`، ولا يوجد `user_xp_ledger`.
+- في القاعدة المتصلة لا يوجد `profile_visibility` ولا جداول العلاقات؛ وسياسات/RPC الحالية لا تطبق بعد حدود D-062 وD-082.
+- PR #13 يعالج هذه الفجوات في migrations والوظائف، لكن لا يصح اعتبارها مطبقة على Supabase أو منشورة للمستخدمين.
+
+### مراجعة إضافية على Migration 019 في PR #13
+
+في الدالة المعدلة `get_challenge_leaderboard` يحسب CTE `totals` الحقل `habits_done` من `SUM(day_points)`، لا من عدد سجلات الإنجاز. عند اختلاف نقاط الأهداف عن 1 سيصبح عدد الإنجازات المعروض غير صحيح. أصلح هذا في PR #13 وأضف اختبار PostgreSQL regression يتضمن هدفاً بنقاط متعددة، قبل اعتبار هذا المسار جاهزاً.
+
+### الخطوة التنفيذية التالية
+
+1. استكمال تحديث الوثائق في PR #7؛ لا يلزم إعادة مزامنة فرعه مع main ما دام behind_by=0.
+2. مراجعة وإصلاح خطأ `habits_done` في PR #13، مع اختبار يفرق بين مجموع النقاط وعدد الإنجازات.
+3. تقوية E2E متعدد الحسابات لخصوصية D-062 وD-082 والعلاقات؛ لا تكفي smoke checks.
+4. اختبار migrations 015–020 في PostgreSQL معزول فقط إلى حين قرار نشر منفصل.
+5. لا merge إلى main، ولا تطبيق migration على Supabase المتصلة، ولا تغيير Auth أو Vercel دون موافقة صريحة.
