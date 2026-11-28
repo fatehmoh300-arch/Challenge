@@ -4,7 +4,8 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { useParams } from "next/navigation";
 import { Award, CalendarDays, ShieldCheck, Trophy, UserRound } from "lucide-react";
-import { Card, EmptyState, LoadingState, PageTitle, StatCard } from "@/components/ui";
+import { Button, Card, EmptyState, LoadingState, PageTitle, StatCard } from "@/components/ui";
+import { useApp } from "@/components/app-provider";
 import { getSupabaseBrowserClient, isSupabaseConfigured } from "@/lib/supabase/client";
 import { formatArabicDate, initials, number } from "@/lib/format";
 import type { VisibleProfile } from "@/lib/types";
@@ -25,9 +26,121 @@ const statusNames: Record<string, string> = {
   archived: "مؤرشف",
 };
 
+
+type SocialRelationship = {
+  is_following: boolean;
+  is_followed_by: boolean;
+  are_friends: boolean;
+  incoming_request_pending: boolean;
+  outgoing_request_pending: boolean;
+};
+
+function ProfileActions({ targetUserId, currentUserId }: { targetUserId: string; currentUserId: string }) {
+  const [relationship, setRelationship] = useState<SocialRelationship | null>(null);
+  const [incomingRequestId, setIncomingRequestId] = useState<string | null>(null);
+  const [outgoingRequestId, setOutgoingRequestId] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [message, setMessage] = useState("");
+
+  const load = async () => {
+    setLoading(true);
+    setError("");
+    const supabase = getSupabaseBrowserClient();
+    const [relationResult, incomingResult, outgoingResult] = await Promise.all([
+      supabase.rpc("get_social_relationship", { p_target_user_id: targetUserId }),
+      supabase.from("user_friend_requests").select("id")
+        .eq("requester_id", targetUserId).eq("recipient_id", currentUserId)
+        .eq("status", "pending").maybeSingle(),
+      supabase.from("user_friend_requests").select("id")
+        .eq("requester_id", currentUserId).eq("recipient_id", targetUserId)
+        .eq("status", "pending").maybeSingle(),
+    ]);
+    if (relationResult.error || incomingResult.error || outgoingResult.error) {
+      setError("تعذّر تحميل حالة العلاقة.");
+      setRelationship(null);
+    } else {
+      const rows = (relationResult.data || []) as unknown as SocialRelationship[];
+      setRelationship(rows[0] ?? null);
+      setIncomingRequestId(incomingResult.data?.id ?? null);
+      setOutgoingRequestId(outgoingResult.data?.id ?? null);
+    }
+    setLoading(false);
+  };
+
+  useEffect(() => {
+    let live = true;
+    const run = async () => {
+      try {
+        await load();
+      } catch {
+        if (live) {
+          setError("تعذّر الاتصال بخدمة العلاقات.");
+          setLoading(false);
+        }
+      }
+    };
+    void run();
+    return () => { live = false; };
+  }, [targetUserId, currentUserId]);
+
+  const perform = async (rpc: string, args: Record<string, unknown>, success: string) => {
+    setBusy(true);
+    setError("");
+    setMessage("");
+    try {
+      const { error: actionError } = await getSupabaseBrowserClient().rpc(rpc, args);
+      if (actionError) throw new Error(actionError.message);
+      setMessage(success);
+      await load();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "تعذّر تنفيذ الإجراء.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Card style={{ marginTop: 15 }}>
+      <div className="section-heading">
+        <div><h3>العلاقة بهذا الحساب</h3><p>المتابعة مستقلة عن الصداقة المتبادلة.</p></div>
+        <UserRound size={20} />
+      </div>
+      {loading ? <LoadingState label="جارٍ تحميل حالة العلاقة…" /> : (
+        <>
+          {error && <p className="notice error">{error}</p>}
+          {message && <p className="notice success">{message}</p>}
+          <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+            {relationship?.is_following ? (
+              <Button variant="secondary" busy={busy} onClick={() => void perform("unfollow_user", { p_target_user_id: targetUserId }, "تم إلغاء المتابعة.")}>إلغاء المتابعة</Button>
+            ) : (
+              <Button variant="secondary" busy={busy} onClick={() => void perform("follow_user", { p_target_user_id: targetUserId }, "أصبحت تتابع هذا الحساب.")}>متابعة</Button>
+            )}
+
+            {relationship?.are_friends ? (
+              <Button variant="danger" busy={busy} onClick={() => void perform("remove_friend", { p_target_user_id: targetUserId }, "تمت إزالة الصداقة.")}>إزالة الصداقة</Button>
+            ) : incomingRequestId ? (
+              <>
+                <Button busy={busy} onClick={() => void perform("respond_friend_request", { p_request_id: incomingRequestId, p_accept: true }, "تم قبول طلب الصداقة.")}>قبول الصداقة</Button>
+                <Button variant="ghost" disabled={busy} onClick={() => void perform("respond_friend_request", { p_request_id: incomingRequestId, p_accept: false }, "تم رفض طلب الصداقة.")}>رفض</Button>
+              </>
+            ) : outgoingRequestId ? (
+              <Button variant="ghost" busy={busy} onClick={() => void perform("cancel_friend_request", { p_request_id: outgoingRequestId }, "تم إلغاء طلب الصداقة.")}>إلغاء طلب الصداقة</Button>
+            ) : (
+              <Button busy={busy} onClick={() => void perform("send_friend_request", { p_target_user_id: targetUserId }, "تم إرسال طلب الصداقة.")}>إرسال طلب صداقة</Button>
+            )}
+          </div>
+        </>
+      )}
+    </Card>
+  );
+}
+
 export default function PublicProfilePage() {
   const params = useParams<{ id: string }>();
   const profileId = params.id;
+  const { user } = useApp();
   const [profile, setProfile] = useState<VisibleProfile | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -86,6 +199,7 @@ export default function PublicProfilePage() {
           </p>
           <Link className="btn btn-primary" href="/">العودة إلى الرئيسية</Link>
         </Card>
+        {user && user.id !== profileId && <ProfileActions targetUserId={profileId} currentUserId={user.id} />}
       </main>
     );
   }
@@ -105,6 +219,7 @@ export default function PublicProfilePage() {
 
       <PageTitle title="الملف التنافسي" subtitle="المعلومات التي يسمح صاحب الحساب بمشاركتها." />
 
+      {user && user.id !== profileId && <ProfileActions targetUserId={profileId} currentUserId={user.id} />}
       <Card style={{ marginBottom: 15 }}>
         <div style={{ display: "flex", alignItems: "center", gap: 16, flexWrap: "wrap" }}>
           {profile.avatar_url ? (
