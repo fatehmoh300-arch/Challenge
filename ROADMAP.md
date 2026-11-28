@@ -111,3 +111,30 @@
 2. أبقِ #6 و#12 Draft حتى مراجعة migration 015/016 وسيناريوهات الدور والبيانات.
 3. لا تعتبر D-062 مكتملاً قبل تحديد علاقة الأصدقاء وحدود ظهور لوحة الترتيب.
 4. لا تبدأ D-078/D-079 بإنشاء جدول افتراضي دون تحديد نموذج المجموعة المستقل وعضويتها وإدارتها.
+
+
+## نقطة تحقق أحدث — 28 نوفمبر 2026: اكتمال اختبارات الدفعة الأمنية وPR #12
+
+| العنصر | الحالة المؤكدة |
+|---|---|
+| PR #6 (الأمان والمخطط) | رأس `931b97d059754cee0e0b30252275268d3c607b22`، Open/Draft/mergeable. Quality `46174200117` وPlaywright `46174200121` نجحا. PostgreSQL 17 ephemeral migration + role integration نجحت، 54/54 tests، npm audit صفر ثغرات عالية، TypeScript/build نجاح، وVercel Preview نجاح. |
+| PR #12 (الملف الشخصي الذاتي) | رأس `f12d1407d6cd5e6a4f287c9558e1deadbf34ea73`، Open/Draft/mergeable، ahead 8 / behind 0 من PR #6. Quality `46174316356` وPlaywright `46174316330` نجحا. PostgreSQL ephemeral suite نجح، 56/56 tests، npm audit صفر ثغرات عالية، TypeScript/build نجاح، 10/10 Playwright smoke، وVercel Preview نجاح. |
+| PR #7 (التوثيق وبيئة العمل) | رأس `b4e89727f83a8a2898aa956fe40172db3bb9d23f`، Open/Ready/mergeable. Quality `46173960247` وPlaywright `46173960180` نجحا. 11/11 اختبارات قواعد و9/9 smoke checks، وVercel Preview نجاح. |
+| PR #5 (الأساس متعدد التحديات) | لا يزال Open/Draft/mergeable إلى main برأس `8c3cb17666e004f84a80f0d9159affefd946d4ac`. لم يدمج. |
+| main | ثابت عند `17c534106920c53547f72527ec2db8486245d7fa`. |
+
+### ما أضيف إلى الاختبار الأمني
+
+- يُطبق جميع ملفات migrations 001–016 على PostgreSQL 17 مؤقت من GitHub Actions.
+- أضيف فحص وقت تشغيل يمنع anon/PUBLIC من تنفيذ أي SECURITY DEFINER على مخطط public ويتحقق من تثبيت search_path.
+- أضيفت جلسة anon مستقلة لاختبار قراءة التحديات الخاصة ورفض RPC لوحة الترتيب.
+- تم تصحيح Quality workflow في فرع الملف الشخصي حتى يحتفظ باختبارات PostgreSQL عند تحديثه من القاعدة المتسلسلة؛ نتائج PR #12 أعلاه تثبت أن اختبار PostgreSQL يعمل على الفرع المتسلسل أيضاً.
+
+### ما بقي قبل الإطلاق
+
+- حسابات Supabase فعلية من بيئة اختبار معتمدة للتحقق من تدفقات Auth/Storage؛ PostgreSQL ephemeral ليس بديلاً عنها.
+- قرار D-062 حول صداقة متبادلة أو متابعة، وحدود ظهور بيانات leaderboard عندما يختار المستخدم الملف الخاص أو للأصدقاء فقط.
+- قرار نموذج group مستقل، وعضوية المجموعة وصلاحيات مديرها، قبل تنفيذ D-078/D-079.
+- تفعيل الصورة يتطلب تخزيناً ومسار رفع آمن؛ الملف الذاتي الحالي يعرض avatar_url إن وجدت، لكنه لا يقدم تدفق رفع صورة.
+- لا Android acceptance، لا حمل 50 مشاركاً، لا اختبار Push بالخلفية.
+- لا تطبق migrations 015/016 على Supabase الحية دون موافقة صريحة؛ لا دمج PRs إلى main دون موافقة.
