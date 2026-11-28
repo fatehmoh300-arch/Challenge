@@ -120,3 +120,14 @@
 3. استكمل تدقيق D-061/D-062: لا تجعل الملف عاماً قبل تصميم وتنفيذ privacy levels وfriend relationships مع اختبار RLS بحسابين مستقلين.
 4. بعد ذلك راجع D-078/D-079: نموذج المجموعات، الدعوات الجماعية، وصفحة المجموعة الأساسية.
 5. لا تطبق migration 015 على أي قاعدة مشتركة أو إنتاجية دون موافقة صريحة؛ لا تزال بحاجة إلى تحقق PostgreSQL معزول.
+
+
+### نتائج التحقق النهائية للملف الشخصي — 28 نوفمبر 2026
+تم استكمال التشغيلات التي كانت قيد التنفيذ على رأس PR #12 `d42950a0451f1ff51f71be572ecc14c01669daba`:
+- Quality run `46170750988`: Success. اجتاز npm audit، واختبارات `npm run test:rules` (بما فيها اختبار عقد صفحة الملف الشخصي)، وTypeScript، وبناء الإنتاج.
+- Playwright run `46170746205`: Success.
+- Playwright run `46170751017`: Success.
+- Vercel Preview status على commit نفسه: Success، والرابط: https://vercel.com/challenge16/challenge/DX9s4xDfGLvUEkm4JCACLMmrq5n6
+- PR #12 حالته Open/Draft وmergeable=true وmergeable_state=clean، وهدفه PR #6؛ لم يدمج.
+- PR #7 جرى تحديث ملفي الحالة والخريطة فيه. آخر رأس موثق وقت هذا التحديث هو `d19d9a394d0e3436f4c4e354ebe91491d19e213a`، وما تزال Quality/Playwright له قيد التشغيل عند آخر فحص؛ لا تفترض نجاحها قبل التحقق.
+- لم يتم تشغيل اختبار قبول بحسابات حقيقية متعددة، أو اختبار Android، أو اختبار سعة 50 مشاركاً. لا يغيّر نجاح CI هذه القيود.
