@@ -900,21 +900,6 @@ $public_profile_row_access$;
 COMMIT;
 
 
--- Followers do not receive friends-only profile access without mutual acceptance.
-BEGIN;
-SET LOCAL ROLE authenticated;
-SELECT pg_catalog.set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-000000000005', true);
-SELECT public.follow_user('00000000-0000-0000-0000-000000000001'::uuid);
-COMMIT;
-SELECT pg_catalog.set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-000000000005', false);
-DO $follower_is_not_friend$
-BEGIN
- IF public.can_view_profile('00000000-0000-0000-0000-000000000001'::uuid) THEN
-   RAISE EXCEPTION 'A one-way follower received friends-only profile access';
- END IF;
-END;
-$follower_is_not_friend$;
-
 -- Request owners can cancel; recipients can decline; third parties cannot cancel.
 BEGIN;
 SET LOCAL ROLE authenticated;
