@@ -122,3 +122,22 @@ test("client roles cannot award XP directly and repeated source events are idemp
   assert.match(xp, /ledger_row\.status\s*=\s*'awarded'/i);
   assert.doesNotMatch(functionBlock(xp, "get_my_progress"), /points_awarded/i);
 });
+
+
+test("assistant and moderator authority comes only from explicit permissions", () => {
+  const permissionCheck = functionBlock(foundation, "has_challenge_permission");
+  assert.match(permissionCheck, /p_permission\s*=\s*any\(cm\.permissions\)/i);
+  assert.doesNotMatch(permissionCheck, /cm\.role\s*=\s*'(?:assistant|moderator)'/i);
+  assert.match(
+    security,
+    /NOT\s+is_announcement[\s\S]*?has_challenge_permission\(challenge_id,\s*'publish_posts'\)/i,
+  );
+  assert.match(
+    foundation,
+    /challenge_posts_author_or_moderator_delete[\s\S]*?has_challenge_permission\(challenge_id,\s*'moderate_posts'\)/i,
+  );
+  assert.match(
+    foundation,
+    /challenge_comments_author_or_moderator_delete[\s\S]*?has_challenge_permission\(challenge_id,\s*'moderate_posts'\)/i,
+  );
+});
