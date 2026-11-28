@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Users, UserPlus, UserMinus, UserCheck, UserX, RefreshCw } from "lucide-react";
 import { useApp } from "@/components/app-provider";
@@ -156,7 +157,7 @@ export default function RelationshipsPage() {
         <div className="avatar">{initials(profiles[id]?.display_name || "حساب")}</div>
       )}
       <div style={{ minWidth: 0 }}>
-        <strong style={{ display: "block", overflowWrap: "anywhere" }}>{displayName(id)}</strong>
+        <strong style={{ display: "block", overflowWrap: "anywhere" }}><Link href={`/u/${id}`} style={{color:"inherit",textDecoration:"none"}}>{displayName(id)}</Link></strong>
         {!profiles[id] && <small className="muted-line">تُحترم خصوصية هذا الحساب</small>}
       </div>
     </div>
