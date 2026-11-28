@@ -724,3 +724,12 @@ main بقي عند 17c534106920c53547f72527ec2db8486245d7fa؛ لا يوجد دم
 3. تقوية E2E متعدد الحسابات لخصوصية D-062 وD-082 والعلاقات؛ لا تكفي smoke checks.
 4. اختبار migrations 015–020 في PostgreSQL معزول فقط إلى حين قرار نشر منفصل.
 5. لا merge إلى main، ولا تطبيق migration على Supabase المتصلة، ولا تغيير Auth أو Vercel دون موافقة صريحة.
+
+
+## متابعة PR #13 — تصحيح عدّاد الإنجازات، 28 نوفمبر 2026
+
+- على HEAD `7f3e20ad2f5b54cfee57d753a064c3ab839f3f4f` تم تعديل Migration 019: يجمّع `habits_done` عدد صفوف الإنجاز عبر `day_completions` بدلاً من مجموع النقاط.
+- أضيف اختبار PostgreSQL regression: إنجاز واحد قيمته 7 نقاط يجب أن يعيد `habits_done = 1`.
+- Quality run `46190498319`: Success؛ PostgreSQL 17 migrations/security integration، npm audit، اختبارات القواعد، TypeScript وProduction build.
+- Playwright run `46190503089`: Success.
+- الإصلاح في فرع PR #13 فقط. لا تزال migrations 015–020 غير مطبقة على Supabase المتصلة، ولا يوجد Preview مطابق للرأس الحالي، ولم يتغير Production.
