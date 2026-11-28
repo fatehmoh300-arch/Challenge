@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import { Activity, BarChart3, CalendarDays, CheckSquare, Home, LogOut, Settings, Trophy, ClipboardList, BookOpen, Layers3, Medal, MessageCircle, SlidersHorizontal, MoreHorizontal } from "lucide-react";
+import { Activity, BarChart3, CalendarDays, CheckSquare, Home, LogOut, Settings, Trophy, ClipboardList, BookOpen, Layers3, Medal, MessageCircle, SlidersHorizontal, MoreHorizontal, UserRound } from "lucide-react";
 import { useApp } from "@/components/app-provider";
 import { LoadingState } from "@/components/ui";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
@@ -16,6 +16,7 @@ const nav = [
   { href: "/challenges", label: "تحدياتي", icon: Layers3 },
   { href: "/competition", label: "المنافسة", icon: Trophy },
   { href: "/achievements", label: "الإنجازات", icon: Medal },
+  { href: "/profile", label: "ملفي", icon: UserRound },
   { href: "/community", label: "المجتمع", icon: MessageCircle },
   { href: "/manage", label: "إدارة التحدّي", icon: SlidersHorizontal },
   { href: "/calendar", label: "التقويم", icon: CalendarDays },

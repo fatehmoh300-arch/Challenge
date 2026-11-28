@@ -5,12 +5,14 @@ on:
     branches:
       - main
       - feat/challenge-platform-foundation
+      - fix/challenge-security-scoring-integrity
   push:
     branches:
       - main
       - feature/challenge-platform-v1
       - feat/challenge-platform-foundation
       - fix/challenge-security-scoring-integrity
+      - feat/competitive-self-profile
   workflow_dispatch:
 
 permissions:
