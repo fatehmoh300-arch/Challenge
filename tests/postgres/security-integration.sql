@@ -90,6 +90,12 @@ INSERT INTO public.challenge_posts (id, challenge_id, author_id, content) VALUES
     '10000000-0000-0000-0000-000000000001',
     '00000000-0000-0000-0000-000000000004',
     'Seed member post for moderation'
+  ),
+  (
+    '20000000-0000-0000-0000-000000000004',
+    '10000000-0000-0000-0000-000000000002',
+    '00000000-0000-0000-0000-000000000001',
+    'Private challenge post'
   );
 
 -- OWNER: full challenge authority; direct challenge writes remain column-limited.
@@ -361,6 +367,13 @@ BEGIN
     AND user_id = '00000000-0000-0000-0000-000000000004';
   IF v_rows <> 1 THEN
     RAISE EXCEPTION 'Repeated completion request created duplicate points rows';
+  END IF;
+
+  SELECT COUNT(*) INTO v_rows
+  FROM public.challenge_members
+  WHERE challenge_id = '10000000-0000-0000-0000-000000000001';
+  IF v_rows <> 1 THEN
+    RAISE EXCEPTION 'Member read peer membership rows directly instead of only their own row';
   END IF;
 
   SELECT COUNT(*) INTO v_rows
