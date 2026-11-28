@@ -3,26 +3,17 @@
 import { useEffect, useState } from "react";
 import { Award, BookOpen, Flame, Medal, Target, Trophy, Star } from "lucide-react";
 import { useApp } from "@/components/app-provider";
-import { Card, LoadingState, PageTitle, ProgressBar, StatCard } from "@/components/ui";
+import { Card, LoadingState, PageTitle, StatCard } from "@/components/ui";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 import { number } from "@/lib/format";
 import type { MyProgress, MyAward } from "@/lib/types";
 
-const levels=[
-  {name:"مبتدئ",min:0},
-  {name:"ملتزم",min:100},
-  {name:"منضبط",min:300},
-  {name:"متقدم",min:700},
-  {name:"محترف",min:1500},
-  {name:"أسطوري",min:3000},
-];
 const catalog=[
   {key:"first_step",title:"الخطوة الأولى",description:"تسجيل أول إنجاز في أحد التحديات.",icon:Star},
   {key:"streak_7",title:"أسبوع من الانضباط",description:"تسجيل إنجازات في سبعة أيام متتالية.",icon:Flame},
   {key:"streak_30",title:"ثلاثون يوماً من الثبات",description:"الاستمرار ثلاثين يوماً متتالياً.",icon:Trophy},
   {key:"tasks_100",title:"مئة إنجاز",description:"تسجيل مئة هدف مكتمل.",icon:Target},
   {key:"pages_100",title:"قارئ نشط",description:"قراءة مئة صفحة على الأقل.",icon:BookOpen},
-  {key:"xp_500",title:"خمسمئة خبرة",description:"جمع 500 نقطة خبرة من الإنجازات.",icon:Medal},
 ];
 
 export default function AchievementsPage(){
@@ -52,20 +43,16 @@ export default function AchievementsPage(){
   },[user]);
   if(loading)return <LoadingState label="جارٍ حساب التقدّم والإنجازات…"/>;
   const xp=progress?.xp||0;
-  const current=[...levels].reverse().find(item=>xp>=item.min)||levels[0];
-  const index=levels.findIndex(x=>x.name===current.name);
-  const next=levels[index+1];
-  const pct=next?Math.min(100,Math.round((xp-current.min)/(next.min-current.min)*100)):100;
   const unlocked=new Map((progress?.achievements||[]).map(a=>[a.key,a.earned_at]));
   return <div>
-    <PageTitle title="الإنجازات والترقيات" subtitle="مستواك يتقدم مع الإنجازات الحقيقية المسجّلة عبر جميع تحدياتك."/>
+    <PageTitle title="الإنجازات والخبرة" subtitle="سجل إنجازاتك وخبرتك العامة، منفصلين عن نقاط المنافسة داخل التحديات."/>
     {error&&<Card>{error}</Card>}
     <Card className="hero-card" style={{display:"block",marginBottom:15}}>
       <div style={{display:"flex",justifyContent:"space-between",gap:20,alignItems:"center",flexWrap:"wrap"}}>
-        <div><span className="hero-label">مستواك الحالي</span><h2 style={{margin:"8px 0"}}>{current.name}</h2><p style={{margin:0,color:"var(--muted)"}}>{number(xp)} نقطة خبرة تراكمية</p></div>
-        <div style={{width:82,height:82,borderRadius:"50%",border:"6px solid #dbe8f8",display:"grid",placeItems:"center",fontWeight:800,fontSize:25,color:"#2869b6"}}>{index+1}<small style={{fontSize:10,color:"var(--muted)"}}>/ 6</small></div>
+        <div><span className="hero-label">رصيد الخبرة العامة المعتمد</span><h2 style={{margin:"8px 0"}}>{number(xp)} XP</h2><p style={{margin:0,color:"var(--muted)"}}>يُحتسب الرصيد من سجل XP الممنوح فقط.</p></div>
+        <div style={{width:82,height:82,borderRadius:"50%",border:"6px solid #dbe8f8",display:"grid",placeItems:"center",fontWeight:800,fontSize:21,color:"#2869b6"}}>XP</div>
       </div>
-      <div style={{marginTop:18}}><div style={{display:"flex",justifyContent:"space-between",fontSize:12,marginBottom:8}}><span>{next?"التقدّم نحو "+next.name:"وصلت إلى أعلى مستوى"}</span><strong>{next?number(xp)+" / "+number(next.min)+" XP":"المستوى الأعلى"}</strong></div><ProgressBar value={pct}/><small className="muted-line">{next?"تحتاج إلى "+number(Math.max(0,next.min-xp))+" نقطة خبرة للترقية التالية.":"حافظ على إنجازاتك وواصل التحدّي."}</small></div>
+      <p style={{margin:"18px 0 0",fontSize:12,lineHeight:1.8,color:"var(--muted)"}}>لا تتحول نقاط الإنجازات اليومية أو نقاط ترتيب التحدي إلى XP. تُسجّل أحداث إكمال التحديات والإنجازات كمصادر مرشحة، ولا تُضاف إلى الرصيد حتى اعتماد قيم المكافآت وقواعد الأهلية.</p>
     </Card>
     <div className="stats-grid">
       <StatCard label="المهام المنجزة" value={number(progress?.completed_tasks||0)} hint="عبر كل التحديات" icon={<Target size={20}/>} tone="blue"/>
@@ -74,13 +61,8 @@ export default function AchievementsPage(){
       <StatCard label="صفحات القراءة" value={number(progress?.pages_read||0)} hint="إجمالي الصفحات" icon={<BookOpen size={20}/>} tone="slate"/>
     </div>
     <Card style={{marginTop:15}}>
-      <div className="section-heading"><div><h3>سُلّم الترقيات</h3><p>يُحتسب المستوى من مجموع نقاط الخبرة.</p></div><Award size={22}/></div>
-      <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(140px,1fr))",gap:10}}>
-        {levels.map((level,i)=><div key={level.name} style={{padding:14,borderRadius:12,border:current.name===level.name?"1px solid #4684c7":"1px solid var(--line)",background:current.name===level.name?"#f0f6ff":"transparent"}}>
-          <strong style={{display:"block"}}>{i+1}. {level.name}</strong><small style={{color:"var(--muted)"}}>{number(level.min)} XP</small>
-          {xp>=level.min&&<span className="status-chip done" style={{display:"inline-flex",marginTop:8}}>مفتوح</span>}
-        </div>)}
-      </div>
+      <div className="section-heading"><div><h3>نظام المستويات</h3><p>ترتيب ثابت يعرض اسم المستوى ورقمه وفق القرار D-020.</p></div><Award size={22}/></div>
+      <p style={{fontSize:13,lineHeight:1.9,color:"var(--muted)",margin:0}}>سيظهر اسم المستوى ورقمه والتقدم نحو المستوى التالي بعد اعتماد أوزان XP وعتبات المستويات. لا تُستخدم نقاط المنافسة بديلاً عن الخبرة العامة، ولا تُعرض عتبات رقمية غير معتمدة.</p>
     </Card>
     <Card style={{marginTop:15}}>
       <div className="section-heading"><div><h3>الشارات والجوائز</h3><p>تُمنح تلقائياً عند استيفاء شروط الإنجاز.</p></div><Medal size={22}/></div>

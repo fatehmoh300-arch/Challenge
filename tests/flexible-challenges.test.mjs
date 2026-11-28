@@ -27,11 +27,37 @@ test("multi-challenge memberships and challenge switching are wired in the app",
   assert.match(list, /selectChallenge\(item\.id\)/);
 });
 
-test("progression levels use the approved cumulative XP thresholds", async () => {
+test("general XP is isolated from challenge points and unapproved values", async () => {
+  const migration = await read("../supabase/migrations/20261128172000_separate_general_xp_from_competition.sql");
   const page = await read("../src/app/(app)/achievements/page.tsx");
-  for (const threshold of [0, 100, 300, 700, 1500, 3000]) {
-    assert.match(page, new RegExp(`min:\\s*${threshold}\\b`));
-  }
+  const legacyMigration = await read("../supabase/migrations/20261127105043_flexible_challenges_progression.sql");
+
+  assert.match(migration, /CREATE TABLE IF NOT EXISTS public\.user_xp_ledger/i);
+  assert.match(migration, /UNIQUE \(user_id, source_type, source_key\)/i);
+  assert.match(migration, /status = 'pending_policy'/i);
+  assert.match(migration, /status = 'awarded'/i);
+  assert.match(migration, /capture_challenge_completion_xp_events/i);
+  assert.match(migration, /capture_achievement_xp_event/i);
+  assert.match(migration, /ON CONFLICT \(user_id, source_type, source_key\) DO NOTHING/i);
+  assert.match(migration, /REVOKE ALL PRIVILEGES ON TABLE public\.user_xp_ledger/i);
+  assert.match(migration, /GRANT SELECT ON TABLE public\.user_xp_ledger TO authenticated/i);
+  assert.match(migration, /user_id = \(SELECT auth\.uid\(\)\)/i);
+
+  const refreshStart = migration.indexOf("CREATE OR REPLACE FUNCTION public.refresh_user_achievements");
+  const progressStart = migration.indexOf("CREATE OR REPLACE FUNCTION public.get_my_progress");
+  const refreshBody = migration.slice(refreshStart, progressStart);
+  const progressBody = migration.slice(progressStart);
+  assert.doesNotMatch(refreshBody, /points_awarded|xp_500/i);
+  assert.match(progressBody, /FROM public\.user_xp_ledger/i);
+  assert.match(progressBody, /status = 'awarded'/i);
+  assert.doesNotMatch(progressBody, /SUM\(completion_row\.points_awarded\)/i);
+  assert.match(legacyMigration, /points_awarded/i); // Historical competition calculation is preserved.
+
+  assert.doesNotMatch(page, /xp_500/);
+  assert.doesNotMatch(page, /\b(?:100|300|700|1500|3000)\s*XP\b/);
+  assert.doesNotMatch(page, /name:"مبتدئ"|name:"ملتزم"|name:"منضبط"|name:"متقدم"|name:"محترف"|name:"أسطوري"/);
+  assert.match(page, /لا تتحول نقاط الإنجازات اليومية أو نقاط ترتيب التحدي إلى XP/);
+  assert.match(page, /نظام المستويات/);
   assert.match(page, /get_my_progress/);
   assert.match(page, /get_my_awards/);
 });
