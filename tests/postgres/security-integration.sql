@@ -30,6 +30,71 @@ $test$;
 GRANT EXECUTE ON FUNCTION public.test_expect_sqlstate(text, text[])
   TO authenticated;
 
+-- Ensure no SECURITY DEFINER application function is executable by anon or
+-- exposed with an inherited/default search_path.
+DO $secdef_acl$
+DECLARE
+  function_row RECORD;
+BEGIN
+  FOR function_row IN
+    SELECT
+      proc_row.oid,
+      proc_row.oid::regprocedure::text AS signature,
+      proc_row.proconfig
+    FROM pg_catalog.pg_proc AS proc_row
+    JOIN pg_catalog.pg_namespace AS namespace_row
+      ON namespace_row.oid = proc_row.pronamespace
+    WHERE namespace_row.nspname = 'public'
+      AND proc_row.prosecdef
+  LOOP
+    IF pg_catalog.has_function_privilege('anon', function_row.oid, 'EXECUTE') THEN
+      RAISE EXCEPTION 'anon/PUBLIC can execute SECURITY DEFINER function %', function_row.signature;
+    END IF;
+
+    IF NOT EXISTS (
+      SELECT 1
+      FROM pg_catalog.unnest(
+        COALESCE(function_row.proconfig, ARRAY[]::text[])
+      ) AS setting
+      WHERE setting LIKE 'search_path=%'
+    ) THEN
+      RAISE EXCEPTION 'SECURITY DEFINER function % has no pinned search_path', function_row.signature;
+    END IF;
+  END LOOP;
+END;
+$secdef_acl$;
+
+-- Anonymous sessions can discover only public catalog rows and cannot call
+-- authenticated RPCs that expose private membership or leaderboard data.
+BEGIN;
+SET LOCAL ROLE anon;
+SELECT pg_catalog.set_config('request.jwt.claim.sub', '', true);
+
+DO $anonymous$
+DECLARE
+  v_rows integer;
+BEGIN
+  SELECT COUNT(*) INTO v_rows
+  FROM public.challenges
+  WHERE visibility = 'private';
+
+  IF v_rows <> 0 THEN
+    RAISE EXCEPTION 'Anonymous role read private challenge rows';
+  END IF;
+
+  BEGIN
+    PERFORM * FROM public.get_challenge_leaderboard(
+      '10000000-0000-0000-0000-000000000002'::uuid
+    );
+  EXCEPTION WHEN insufficient_privilege THEN
+    RETURN;
+  END;
+
+  RAISE EXCEPTION 'Anonymous role executed an authenticated leaderboard RPC';
+END;
+$anonymous$;
+COMMIT;
+
 -- Five independent auth identities. The real auth.users trigger creates the
 -- profile rows, as it would in Supabase.
 INSERT INTO auth.users (id, email, raw_user_meta_data) VALUES
