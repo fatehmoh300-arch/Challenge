@@ -4,6 +4,22 @@
 ALTER TABLE public.challenges
   ADD COLUMN IF NOT EXISTS require_completion_review boolean NOT NULL DEFAULT false;
 
+-- The legacy table's primary key is composite. Add a stable UUID surrogate for
+-- review queue actions without changing or deleting any historical completion.
+ALTER TABLE public.habit_completions
+  ADD COLUMN IF NOT EXISTS id uuid;
+
+UPDATE public.habit_completions
+SET id = pg_catalog.gen_random_uuid()
+WHERE id IS NULL;
+
+ALTER TABLE public.habit_completions
+  ALTER COLUMN id SET DEFAULT pg_catalog.gen_random_uuid(),
+  ALTER COLUMN id SET NOT NULL;
+
+CREATE UNIQUE INDEX IF NOT EXISTS idx_habit_completions_id_unique
+  ON public.habit_completions (id);
+
 ALTER TABLE public.habit_completions
   ADD COLUMN IF NOT EXISTS evidence_note text,
   ADD COLUMN IF NOT EXISTS review_status text NOT NULL DEFAULT 'approved',
@@ -192,12 +208,23 @@ BEGIN
       new.review_status := 'approved';
     END IF;
   ELSE
+    -- Historical points/evidence are immutable. Only the guarded review RPC may
+    -- change pending -> approved/rejected and set reviewer metadata.
     new.points_awarded := old.points_awarded;
-    new.review_status := old.review_status;
-    new.reviewed_by := old.reviewed_by;
-    new.reviewed_at := old.reviewed_at;
-    new.reviewer_note := old.reviewer_note;
     new.evidence_note := old.evidence_note;
+    IF COALESCE(pg_catalog.current_setting('challenge.review_rpc', true), '') = 'on' THEN
+      IF old.review_status <> 'pending'
+         OR new.review_status NOT IN ('approved', 'rejected')
+         OR new.reviewed_by IS DISTINCT FROM (SELECT auth.uid())
+         OR new.reviewed_at IS NULL THEN
+        RAISE EXCEPTION 'انتقال حالة المراجعة غير صالح';
+      END IF;
+    ELSE
+      new.review_status := old.review_status;
+      new.reviewed_by := old.reviewed_by;
+      new.reviewed_at := old.reviewed_at;
+      new.reviewer_note := old.reviewer_note;
+    END IF;
   END IF;
 
   RETURN new;
@@ -359,6 +386,8 @@ BEGIN
   IF v_completion.review_status <> 'pending' THEN
     RAISE EXCEPTION 'تمت مراجعة هذا الإنجاز بالفعل';
   END IF;
+
+  PERFORM pg_catalog.set_config('challenge.review_rpc', 'on', true);
 
   UPDATE public.habit_completions
   SET review_status = CASE WHEN p_approve THEN 'approved' ELSE 'rejected' END,

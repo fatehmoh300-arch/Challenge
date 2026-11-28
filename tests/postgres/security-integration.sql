@@ -1359,14 +1359,16 @@ WHERE challenge_id='10000000-0000-0000-0000-000000000001'
   AND user_id='00000000-0000-0000-0000-000000000004'
   AND habit_id='30000000-0000-0000-0000-000000000001'
   AND log_date=CURRENT_DATE - 1
-\gset
+\\gset
+SELECT pg_catalog.set_config('test.d083_member_completion_id', :'d083_member_completion_id', true);
 DO $d083_pending_insert$
-DECLARE v_status text; v_points integer; v_reviewer uuid; v_reviewed_at timestamptz;
+DECLARE v_status text; v_points integer; v_reviewer uuid; v_reviewed_at timestamptz; v_id uuid;
 BEGIN
+  v_id := NULLIF(pg_catalog.current_setting('test.d083_member_completion_id', true), '')::uuid;
   SELECT review_status,points_awarded,reviewed_by,reviewed_at
   INTO v_status,v_points,v_reviewer,v_reviewed_at
   FROM public.habit_completions
-  WHERE id=:'d083_member_completion_id'::uuid;
+  WHERE id = v_id;
   IF v_status <> 'pending' OR v_points <> 7 OR v_reviewer IS NOT NULL OR v_reviewed_at IS NOT NULL THEN
     RAISE EXCEPTION 'Client could forge review status, reviewer or frozen points';
   END IF;
@@ -1408,12 +1410,14 @@ COMMIT;
 BEGIN;
 SET LOCAL ROLE authenticated;
 SELECT pg_catalog.set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-000000000002', true);
+SELECT pg_catalog.set_config('test.d083_member_completion_id', :'d083_member_completion_id', true);
 DO $d083_assistant_queue$
-DECLARE v_count integer;
+DECLARE v_count integer; v_id uuid;
 BEGIN
+  v_id := NULLIF(pg_catalog.current_setting('test.d083_member_completion_id', true), '')::uuid;
   SELECT COUNT(*) INTO v_count
   FROM public.get_completion_review_queue('10000000-0000-0000-0000-000000000001'::uuid)
-  WHERE completion_id = :'d083_member_completion_id'::uuid;
+  WHERE completion_id = v_id;
   IF v_count <> 1 THEN
     RAISE EXCEPTION 'Explicit reviewer could not view the pending evidence';
   END IF;
@@ -1426,15 +1430,17 @@ COMMIT;
 -- recorded, and no pending item remains for that completion.
 BEGIN;
 SET LOCAL ROLE authenticated;
-SELECT pg_catalog.set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-000000000002', true);
+SELECT pg_catalog.set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-000000000004', true);
+SELECT pg_catalog.set_config('test.d083_member_completion_id', :'d083_member_completion_id', true);
 DO $d083_approved_points$
-DECLARE v_status text; v_reviewer uuid; v_points integer; v_total integer; v_count integer;
+DECLARE v_status text; v_reviewer uuid; v_points integer; v_total integer; v_count integer; v_id uuid;
 BEGIN
+  v_id := NULLIF(pg_catalog.current_setting('test.d083_member_completion_id', true), '')::uuid;
   SELECT review_status,reviewed_by,points_awarded
   INTO v_status,v_reviewer,v_points
   FROM public.habit_completions
-  WHERE id=:'d083_member_completion_id'::uuid;
-  IF v_status <> 'approved' OR v_reviewer <> (SELECT auth.uid()) OR v_points <> 7 THEN
+  WHERE id=v_id;
+  IF v_status <> 'approved' OR v_reviewer <> '00000000-0000-0000-0000-000000000002'::uuid OR v_points <> 7 THEN
     RAISE EXCEPTION 'Review approval did not persist the decision and original points';
   END IF;
   SELECT points,habits_done INTO v_total,v_count
@@ -1467,11 +1473,18 @@ WHERE challenge_id='10000000-0000-0000-0000-000000000001'
   AND user_id='00000000-0000-0000-0000-000000000001'
   AND habit_id='30000000-0000-0000-0000-000000000001'
   AND log_date=CURRENT_DATE - 1
-\gset
-SELECT public.test_expect_sqlstate(
-  pg_catalog.format('SELECT public.review_habit_completion(%L::uuid,true,'''')', :'d083_owner_completion_id'),
-  ARRAY['P0001']::text[]
-);
+\\gset
+SELECT pg_catalog.set_config('test.d083_owner_completion_id', :'d083_owner_completion_id', true);
+DO $d083_owner_self_review$
+DECLARE v_id uuid;
+BEGIN
+  v_id := NULLIF(pg_catalog.current_setting('test.d083_owner_completion_id', true), '')::uuid;
+  PERFORM public.test_expect_sqlstate(
+    pg_catalog.format('SELECT public.review_habit_completion(%L::uuid,true,'''')', v_id),
+    ARRAY['P0001']::text[]
+  );
+END;
+$d083_owner_self_review$;
 COMMIT;
 
 -- A moderator without review_completions cannot review another user's evidence.
