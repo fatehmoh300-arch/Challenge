@@ -2,11 +2,19 @@ name: Challenge quality checks
 
 on:
   pull_request:
-    branches: [main]
+    branches:
+      - main
+      - feat/challenge-platform-foundation
+      - fix/challenge-security-scoring-integrity
+      - feat/competitive-self-profile
   push:
     branches:
       - main
       - feature/challenge-platform-v1
+      - feat/challenge-platform-foundation
+      - fix/challenge-security-scoring-integrity
+      - feat/competitive-self-profile
+      - feat/social-relationships-privacy
   workflow_dispatch:
 
 permissions:
@@ -19,7 +27,21 @@ concurrency:
 jobs:
   verify:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 25
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: challenge_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d challenge_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
     steps:
       - name: Checkout source
         uses: actions/checkout@v4
@@ -29,8 +51,27 @@ jobs:
         with:
           node-version: 22
 
+      - name: Set up PostgreSQL client
+        run: |
+          if ! command -v psql >/dev/null 2>&1; then
+            sudo apt-get update -qq
+            sudo apt-get install -y postgresql-client
+          fi
+
+      - name: Apply migrations and run isolated PostgreSQL security tests
+        env:
+          PGHOST: 127.0.0.1
+          PGPORT: 5432
+          PGUSER: postgres
+          PGPASSWORD: postgres
+          PGDATABASE: challenge_test
+        run: npm run test:postgres
+
       - name: Install dependencies
         run: npm install --no-audit --no-fund
+
+      - name: Audit dependencies
+        run: npm audit --audit-level=high
 
       - name: Test business rules
         run: npm run test:rules
