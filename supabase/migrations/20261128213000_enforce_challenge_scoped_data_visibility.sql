@@ -46,12 +46,10 @@ returns table(
 )
 language plpgsql stable security definer
 set search_path = ''
-as $
+as $leaderboard$
 #variable_conflict use_column
 declare
-  v_start date;
-  v_end date;
-  v_today date;
+  v_start date; v_end date; v_today date;
   v_user_id uuid := (select auth.uid());
   v_can_view_analytics boolean := false;
 begin
@@ -134,7 +132,7 @@ begin
   left join streaks s on s.user_id=t.user_id
   order by t.points desc,p.display_name;
 end;
-$$;
+$leaderboard$;
 
 revoke all on function public.get_challenge_members(uuid)
   from public, anon, authenticated;
