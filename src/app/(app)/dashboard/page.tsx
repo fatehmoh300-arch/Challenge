@@ -34,7 +34,7 @@ export default function DashboardPage() {
       setDailyError("");
       const supabase = getSupabaseBrowserClient();
       const [completionResult, readingResult] = await Promise.all([
-        supabase.from("habit_completions").select("habit_id,points_awarded").eq("challenge_id", challenge.id).eq("user_id", user.id).eq("log_date", today),
+        supabase.from("habit_completions").select("habit_id,points_awarded").eq("challenge_id", challenge.id).eq("user_id", user.id).eq("log_date", today).eq("review_status", "approved"),
         supabase.from("reading_logs").select("pages_read").eq("challenge_id", challenge.id).eq("user_id", user.id).eq("log_date", today).maybeSingle(),
       ]);
       if (!live) return;

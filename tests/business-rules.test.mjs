@@ -125,3 +125,25 @@ test("missing frozen award contributes zero and never reads mutable goal points"
     { habit_id: "unknown-goal" },
   ]), 0);
 });
+
+test("pending and rejected evidence never earns points or completes a required goal", () => {
+  const completions = [
+    { habit_id: "read", points_awarded: 7, review_status: "pending" },
+    { habit_id: "walk", points_awarded: 3, review_status: "rejected" },
+    { habit_id: "stretch", points_awarded: 2, review_status: "approved" },
+  ];
+  const goals = [
+    { id: "read", is_active: true, is_required: true, points: 7 },
+    { id: "walk", is_active: true, is_required: true, points: 3 },
+    { id: "stretch", is_active: true, is_required: false, points: 2 },
+  ];
+  assert.equal(pointsFromCompletions(completions), 2);
+  assert.equal(isFullDay(completions, goals, "2026-11-28"), false);
+  assert.equal(
+    isFullDay([
+      { habit_id: "read", review_status: "approved" },
+      { habit_id: "walk", review_status: "approved" },
+    ], goals, "2026-11-28"),
+    true,
+  );
+});

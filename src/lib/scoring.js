@@ -25,7 +25,11 @@ export function maxPointsForDate(value, goals = []) {
 export function pointsFromCompletions(completions = []) {
   if (!Array.isArray(completions)) return 0;
   return completions.reduce(
-    (total, completion) => total + Number(completion.points_awarded ?? 0),
+    (total, completion) => (
+      completion.review_status && completion.review_status !== "approved"
+        ? total
+        : total + Number(completion.points_awarded ?? 0)
+    ),
     0,
   );
 }
@@ -36,7 +40,11 @@ export function isFullDay(completions = [], goals = [], value) {
     (goal) => goal.is_required && isGoalActiveOnDate(goal, value),
   );
   if (required.length === 0) return false;
-  const completedIds = new Set(completions.map((row) => row.habit_id));
+  const completedIds = new Set(
+    completions
+      .filter((row) => !row.review_status || row.review_status === "approved")
+      .map((row) => row.habit_id),
+  );
   return required.every((goal) => completedIds.has(goal.id));
 }
 

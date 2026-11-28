@@ -85,11 +85,12 @@ export default function StatsPage() {
         const [completionRows, readingRows, progressResult] = await Promise.all([
           paginateQuery<HabitCompletion>((from, to) =>
             sb.from("habit_completions")
-              .select("habit_id,quantity,log_date,points_awarded")
+              .select("habit_id,quantity,log_date,points_awarded,evidence_note,review_status")
               .eq("challenge_id", challenge.id)
               .eq("user_id", user.id)
               .gte("log_date", challenge.start_date)
               .lte("log_date", challenge.end_date)
+              .eq("review_status", "approved")
               .order("log_date", { ascending: true })
               .range(from, to)),
           paginateQuery<ReadingLog>((from, to) =>
