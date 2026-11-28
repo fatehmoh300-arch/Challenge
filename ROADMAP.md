@@ -174,3 +174,38 @@
 - D-078/D-079: لا يوجد نموذج مجموعة أو عضويات أو أدوار أو دعوات جماعية. يلزم تحديد ما إذا كانت المجموعة كياناً مستقلاً عن التحدي قبل بناء مخططها.
 - لا يوجد Android acceptance أو اختبار حمل موثوق لنحو 50 مشاركاً.
 - لا تطبق migrations 015/016 على Supabase الحية ولا تدمج أي PR دون موافقة صريحة.
+
+
+## 最新 استعادة نهائية — 28 نوفمبر 2026 (بعد توسيع اختبارات الخصوصية)
+
+| PR | الهدف | HEAD | الحالة | التحقق |
+|---|---|---|---|---|
+| #5 | main | 8c3cb17666e004f84a80f0d9159affefd946d4ac | Open / Draft / mergeable | Quality 46165837430 Success؛ E2E 46165837432 Success؛ Vercel Success |
+| #6 | feat/challenge-platform-foundation | 70fde5176a4b323d577e9de1aec4714114dca405 | Open / Draft / mergeable | Quality 46174936463 Success؛ E2E 46174936466 Success؛ Vercel Success |
+| #7 | main | e31e507b2f69665f6d4d66a2a6d527d9101e4d12 | Open / Ready / mergeable | Quality 46174679286 Success؛ E2E 46174679282 Success؛ Vercel Ready |
+| #12 | fix/challenge-security-scoring-integrity | 44241a13db986ab6047100b2deed63942c286751 | Open / Draft / mergeable | Quality 46175050275 Success؛ E2E 46175050254 Success؛ Vercel Success |
+
+main بقي عند 17c534106920c53547f72527ec2db8486245d7fa؛ لا يوجد دمج إلى main.
+
+### توسيع PostgreSQL integration suite في آخر تحديث
+
+أضيفت سيناريوهات إضافية إلى tests/postgres/security-integration.sql:
+- تسجيل سجل يومي وسجل قراءة خاصين بالمالك ثم التأكد أن مشاركاً آخر في التحدي لا يستطيع قراءة أي منهما مباشرة.
+- رفض request_join_challenge وjoin_public_challenge على تحدٍّ خاص.
+- لا تزال الاختبارات السابقة قائمة: عزل الصلاحيات، منع تصعيد الدور، عدم توريث صلاحيات المالك، منع تزوير user_id، تثبيت points_awarded من قاعدة الهدف، رفض التكرار، منع كتابة XP، ربط التعليق بالمنشور في نفس التحدي، ورفض الوصول المجهول إلى RPCs.
+- Quality على PR #6 وعلى PR #12 شغّل خدمة PostgreSQL 17 مؤقتة وطبق migrations 001–016، ثم نجح اختبار التكامل. لا توجد كتابة إلى Supabase المستضافة.
+
+### حدود قاعدة البيانات الحية
+
+- سجل مشروع Supabase الذي جرى فحصه قراءة فقط ما زال يحتوي 14 migration (001–014). Migration 015 و016 لم تطبقا عليه.
+- جدول user_xp_ledger غير موجود في قاعدة Supabase الحية.
+- لا يوجد أي جدول group/friend في public؛ الموجود 13 جدولاً يخص التحديات والمشاركين والسجلات والمنشورات والجوائز والملفات.
+- امتيازات profiles الحية ما زالت تتضمن SELECT/INSERT/UPDATE/DELETE لـauthenticated على مستوى الجدول. RLS الحالية تربط تحديث الصف بصاحب الحساب وتمنع INSERT/DELETE لعدم وجود سياسات سماح، لكنها لا تقيد أعمدة UPDATE. Migration 016 تسحب الكتابات الزائدة وتعيد فقط UPDATE(display_name)، وقد اختُبرت على PostgreSQL المؤقت فقط؛ لم تطبق على DB الحية.
+- لا نعرف إن كان مشروع Supabase المتصل هو Production أم Preview أو إن كان مرتبطاً بمتغيرات Vercel Production. لذلك لا تطبق migration 015/016 دون موافقة صريحة.
+
+### الوضع التالي
+
+- D-062 ما زال معلقاً على تعريف الصداقة (متبادلة بطلب وقبول أو متابعة أحادية) وتحديد حدود ظهور بيانات leaderboard عند خصوصية الملف.
+- D-078/D-079 ما زالا معلقين على عدم وجود نموذج مجموعة مستقل. لا تخترع group schema قبل قرار صريح.
+- لا اختبارات Android أو حمل 50 مشاركاً. Playwright smoke لا يعوضهما.
+- PR #5/#6/#12 تبقى Draft؛ PR #7 جاهز للمراجعة لكنه غير مدمج.
