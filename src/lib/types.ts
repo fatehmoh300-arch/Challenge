@@ -2,6 +2,7 @@ export type Profile = {
   id: string;
   display_name: string;
   avatar_url: string | null;
+  profile_visibility: "public" | "friends" | "private";
 };
 
 export type Challenge = {
@@ -85,6 +86,24 @@ export type MyProgress = {
   pages_read: number;
   best_streak: number;
   achievements: { key: string; earned_at: string }[];
+};
+
+export type ProfileChallengeHistory = {
+  challenge_id: string;
+  challenge_title: string;
+  start_date: string;
+  end_date: string;
+  status: string;
+};
+
+export type VisibleProfile = {
+  user_id: string;
+  display_name: string;
+  avatar_url: string | null;
+  xp: number;
+  achievements: { key: string; earned_at: string }[];
+  awards: MyAward[];
+  challenge_history: ProfileChallengeHistory[];
 };
 
 export type ChallengePost = {

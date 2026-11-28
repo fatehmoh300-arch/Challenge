@@ -56,7 +56,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       setUser(currentUser);
       const [profileResult, memberResult] = await Promise.all([
         supabase.from("profiles")
-          .select("id,display_name,avatar_url")
+          .select("id,display_name,avatar_url,profile_visibility")
           .eq("id", currentUser.id)
           .maybeSingle(),
         supabase.from("challenge_members")
