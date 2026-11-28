@@ -695,6 +695,185 @@ END;
 $xp_self$;
 COMMIT;
 
+-- D-081: follows are directional; friendship is mutual and requires acceptance.
+BEGIN;
+SET LOCAL ROLE authenticated;
+SELECT pg_catalog.set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-000000000001', true);
+SELECT public.follow_user('00000000-0000-0000-0000-000000000004'::uuid);
+SELECT public.follow_user('00000000-0000-0000-0000-000000000004'::uuid);
+SELECT public.test_expect_sqlstate(
+ 'SELECT public.follow_user(''00000000-0000-0000-0000-000000000001''::uuid)',
+ ARRAY['P0001']::text[]
+);
+SELECT public.test_expect_sqlstate(
+ 'INSERT INTO public.user_follows (follower_id, followed_id) VALUES (''00000000-0000-0000-0000-000000000001''::uuid, ''00000000-0000-0000-0000-000000000005''::uuid)',
+ ARRAY['42501']::text[]
+);
+SELECT public.send_friend_request('00000000-0000-0000-0000-000000000004'::uuid) AS social_request_id
+\gset
+SELECT public.test_expect_sqlstate(
+ 'SELECT public.send_friend_request(''00000000-0000-0000-0000-000000000004''::uuid)',
+ ARRAY['P0001']::text[]
+);
+COMMIT;
+
+-- Unrelated users cannot inspect or process another pair's request.
+BEGIN;
+SET LOCAL ROLE authenticated;
+SELECT pg_catalog.set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-000000000005', true);
+SELECT public.test_expect_sqlstate(
+ pg_catalog.format('SELECT public.respond_friend_request(%L::uuid, true)', :'social_request_id'),
+ ARRAY['P0001']::text[]
+);
+DO $social_request_isolation$
+DECLARE v_rows integer;
+BEGIN
+ SELECT COUNT(*) INTO v_rows FROM public.user_friend_requests
+ WHERE requester_id='00000000-0000-0000-0000-000000000001'
+   AND recipient_id='00000000-0000-0000-0000-000000000004';
+ IF v_rows <> 0 THEN RAISE EXCEPTION 'Unrelated account read another pair''s friend request'; END IF;
+END;
+$social_request_isolation$;
+COMMIT;
+
+-- Only the request recipient can accept; the stored friendship is canonical.
+BEGIN;
+SET LOCAL ROLE authenticated;
+SELECT pg_catalog.set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-000000000004', true);
+SELECT public.respond_friend_request(:'social_request_id'::uuid, true);
+DO $social_acceptance$
+DECLARE v_relationship record; v_rows integer;
+BEGIN
+ SELECT * INTO v_relationship FROM public.get_social_relationship('00000000-0000-0000-0000-000000000001'::uuid);
+ IF NOT v_relationship.are_friends OR NOT v_relationship.is_followed_by THEN
+   RAISE EXCEPTION 'Accepted friendship or independent follow state was not recorded';
+ END IF;
+ SELECT COUNT(*) INTO v_rows FROM public.user_friendships
+ WHERE user_low_id='00000000-0000-0000-0000-000000000001'
+   AND user_high_id='00000000-0000-0000-0000-000000000004';
+ IF v_rows <> 1 THEN RAISE EXCEPTION 'Friendship was not stored once'; END IF;
+END;
+$social_acceptance$;
+SELECT public.test_expect_sqlstate(
+ 'SELECT public.send_friend_request(''00000000-0000-0000-0000-000000000001''::uuid)',
+ ARRAY['P0001']::text[]
+);
+COMMIT;
+
+-- Owner-controlled visibility. Friends-only is an accepted mutual friendship.
+BEGIN;
+SET LOCAL ROLE authenticated;
+SELECT pg_catalog.set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-000000000001', true);
+UPDATE public.profiles SET profile_visibility='friends'
+WHERE id='00000000-0000-0000-0000-000000000001';
+SELECT public.test_expect_sqlstate(
+ 'UPDATE public.profiles SET profile_visibility = ''invalid'' WHERE id = ''00000000-0000-0000-0000-000000000001''',
+ ARRAY['23514']::text[]
+);
+DO $profile_visibility_owner_only$
+DECLARE v_rows integer;
+BEGIN
+ UPDATE public.profiles SET profile_visibility='public'
+ WHERE id='00000000-0000-0000-0000-000000000004';
+ GET DIAGNOSTICS v_rows=ROW_COUNT;
+ IF v_rows <> 0 THEN RAISE EXCEPTION 'A user changed another account''s profile visibility'; END IF;
+END;
+$profile_visibility_owner_only$;
+COMMIT;
+
+SELECT pg_catalog.set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-000000000004', false);
+DO $friend_can_view$
+BEGIN
+ IF NOT public.can_view_profile('00000000-0000-0000-0000-000000000001'::uuid) THEN
+   RAISE EXCEPTION 'Accepted friend could not view friends-only profile';
+ END IF;
+END;
+$friend_can_view$;
+SELECT pg_catalog.set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-000000000005', false);
+DO $non_friend_cannot_view$
+BEGIN
+ IF public.can_view_profile('00000000-0000-0000-0000-000000000001'::uuid) THEN
+   RAISE EXCEPTION 'Non-friend could view friends-only profile';
+ END IF;
+END;
+$non_friend_cannot_view$;
+SELECT pg_catalog.set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-000000000001', false);
+DO $owner_can_view$
+BEGIN
+ IF NOT public.can_view_profile('00000000-0000-0000-0000-000000000001'::uuid) THEN
+   RAISE EXCEPTION 'Owner could not view own private profile';
+ END IF;
+END;
+$owner_can_view$;
+
+-- Removing friendship does not remove a separate follow relationship.
+BEGIN;
+SET LOCAL ROLE authenticated;
+SELECT pg_catalog.set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-000000000004', true);
+SELECT public.remove_friend('00000000-0000-0000-0000-000000000001'::uuid);
+DO $after_unfriend$
+DECLARE v_relationship record;
+BEGIN
+ SELECT * INTO v_relationship FROM public.get_social_relationship('00000000-0000-0000-0000-000000000001'::uuid);
+ IF v_relationship.are_friends OR NOT v_relationship.is_followed_by THEN
+   RAISE EXCEPTION 'Unfriending changed the independent follow relationship';
+ END IF;
+END;
+$after_unfriend$;
+COMMIT;
+SELECT pg_catalog.set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-000000000004', false);
+DO $removed_friend_cannot_view$
+BEGIN
+ IF public.can_view_profile('00000000-0000-0000-0000-000000000001'::uuid) THEN
+   RAISE EXCEPTION 'Removed friend retained friends-only profile access';
+ END IF;
+END;
+$removed_friend_cannot_view$;
+
+BEGIN;
+SET LOCAL ROLE authenticated;
+SELECT pg_catalog.set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-000000000001', true);
+SELECT public.unfollow_user('00000000-0000-0000-0000-000000000004'::uuid);
+UPDATE public.profiles SET profile_visibility='public'
+WHERE id='00000000-0000-0000-0000-000000000001';
+COMMIT;
+SELECT pg_catalog.set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-000000000005', false);
+DO $public_profile_access$
+BEGIN
+ IF NOT public.can_view_profile('00000000-0000-0000-0000-000000000001'::uuid) THEN
+   RAISE EXCEPTION 'Public profile was not visible to an unrelated signed-in user';
+ END IF;
+END;
+$public_profile_access$;
+
+DO $social_acl$
+BEGIN
+ IF pg_catalog.has_function_privilege('anon','public.follow_user(uuid)','EXECUTE')
+    OR pg_catalog.has_function_privilege('anon','public.send_friend_request(uuid)','EXECUTE')
+    OR pg_catalog.has_function_privilege('anon','public.get_social_relationship(uuid)','EXECUTE') THEN
+   RAISE EXCEPTION 'anon can execute a social API function';
+ END IF;
+ IF pg_catalog.has_function_privilege('authenticated','public.are_users_friends(uuid, uuid)','EXECUTE')
+    OR pg_catalog.has_function_privilege('authenticated','public.can_view_profile(uuid)','EXECUTE') THEN
+   RAISE EXCEPTION 'Internal helper is exposed to browser roles';
+ END IF;
+ IF pg_catalog.has_table_privilege('anon','public.user_follows','SELECT')
+    OR pg_catalog.has_table_privilege('anon','public.user_friend_requests','SELECT')
+    OR pg_catalog.has_table_privilege('anon','public.user_friendships','SELECT') THEN
+   RAISE EXCEPTION 'anon can read social relationship tables';
+ END IF;
+ IF pg_catalog.has_table_privilege('authenticated','public.user_follows','INSERT')
+    OR pg_catalog.has_table_privilege('authenticated','public.user_follows','UPDATE')
+    OR pg_catalog.has_table_privilege('authenticated','public.user_friend_requests','INSERT')
+    OR pg_catalog.has_table_privilege('authenticated','public.user_friend_requests','UPDATE')
+    OR pg_catalog.has_table_privilege('authenticated','public.user_friendships','INSERT')
+    OR pg_catalog.has_table_privilege('authenticated','public.user_friendships','DELETE') THEN
+   RAISE EXCEPTION 'Browser roles have direct write access to social tables';
+ END IF;
+END;
+$social_acl$;
+SELECT pg_catalog.set_config('request.jwt.claim.sub', '', false);
+
 DROP FUNCTION public.test_expect_sqlstate(text, text[]);
 
 \echo 'PASS: isolated PostgreSQL migration and authorization integration tests'

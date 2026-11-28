@@ -2,9 +2,9 @@ name: Playwright E2E Checks
 
 on:
   push:
-    branches: [main, feat/competitive-self-profile]
+    branches: [main, feat/competitive-self-profile, feat/social-relationships-privacy]
   pull_request:
-    branches: [main, feat/challenge-platform-foundation, fix/challenge-security-scoring-integrity]
+    branches: [main, feat/challenge-platform-foundation, fix/challenge-security-scoring-integrity, feat/competitive-self-profile]
 
 jobs:
   e2e:
