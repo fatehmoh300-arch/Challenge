@@ -74,6 +74,7 @@ begin
     select cm.user_id,cal.day_date,
       coalesce(sum(h.points) filter(where h.id is not null),0)::integer expected_points,
       coalesce(sum(hc.points_awarded) filter(where hc.habit_id is not null),0)::integer day_points,
+      count(hc.habit_id)::integer day_completions,
       count(h.id) filter(where h.is_required)::integer required_total,
       count(hc.habit_id) filter(where h.is_required)::integer required_done
     from public.challenge_members cm
@@ -98,7 +99,7 @@ begin
       coalesce(sum(md.day_points),0)::integer points,
       coalesce(sum(md.expected_points),0)::integer possible_points,
       coalesce(count(*) filter(where md.required_total>0 and md.required_done=md.required_total),0)::integer full_days,
-      coalesce(sum(md.day_points),0)::integer habits_done
+      coalesce(sum(md.day_completions),0)::integer habits_done
     from public.challenge_members cm
     left join member_days md on md.user_id=cm.user_id
     where cm.challenge_id=p_challenge_id

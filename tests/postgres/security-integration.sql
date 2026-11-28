@@ -1006,6 +1006,9 @@ BEGIN
     OR v_habits_done IS NULL OR v_pages IS NULL OR v_streak IS NULL THEN
     RAISE EXCEPTION 'Participant could not see their own detailed competition metrics';
   END IF;
+  IF v_habits_done <> 1 THEN
+    RAISE EXCEPTION 'Leaderboard habits_done must count completion rows, not awarded points';
+  END IF;
 END;
 $member_competition_scope$;
 COMMIT;
