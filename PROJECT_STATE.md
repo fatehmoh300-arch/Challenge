@@ -316,3 +316,39 @@
 - D-062 ما زال ينتظر تعريف نموذج الصداقة وحدود ظهور مؤشرات المنافسة في leaderboard.
 - D-078/D-079 ما زالا ينتظران تحديد نموذج المجموعة المستقل؛ لا يوجد جدول أو واجهة مجموعة في القاعدة الحالية.
 - لم يتم دمج PR #5 أو #6 أو #7 أو #12، ولم يتغير نظام المصادقة أو بيانات المستخدمين.
+
+
+## لقطة الحالة الأحدث — 28 نوفمبر 2026، بعد اكتمال فحوص كل PRs
+
+هذه اللقطة تغلب أي رأس قديم مذكور في المقاطع التاريخية السابقة من هذا الملف.
+
+| PR | الفرع الأساسي | الرأس الحالي | الحالة | Actions / Vercel |
+|---|---|---|---|---|
+| #5 | main | 8c3cb17666e004f84a80f0d9159affefd946d4ac | Open / Draft / mergeable | Quality 46165837430 Success؛ Playwright 46165837432 Success؛ Vercel Success |
+| #6 | feat/challenge-platform-foundation | 931b97d059754cee0e0b30252275268d3c607b22 | Open / Draft / mergeable | Quality 46174200117 Success؛ Playwright 46174200121 Success؛ Vercel Success |
+| #7 | main | b23a435617612adc2a68a8ee4d46dd310042f82e | Open / Ready for review / mergeable | Quality 46174498796 Success؛ Playwright 46174498795 Success؛ Vercel Success |
+| #12 | fix/challenge-security-scoring-integrity | f12d1407d6cd5e6a4f287c9558e1deadbf34ea73 | Open / Draft / mergeable | Quality 46174316356 Success؛ Playwright 46174316330 Success؛ Vercel Success |
+
+الرأس الحالي لـmain ما زال 17c534106920c53547f72527ec2db8486245d7fa. لم يدمج أي PR.
+
+### أهم نتيجة أمان مؤكدة
+
+- تم تطبيق migrations 001–016 على PostgreSQL 17 مؤقت داخل GitHub Actions، وليس على Supabase المستضافة.
+- اختبارات PostgreSQL أكدت رفض وصول anon إلى RPCs المحمية، وعدم وجود SECURITY DEFINER في public يسمح لـanon/PUBLIC بالتنفيذ، وأن search_path مثبت.
+- اختبارات الأدوار والبيانات وRLS نجحت على PR #6 وPR #12.
+- Quality على PR #6: 54/54 tests، وعلى PR #12: 56/56 tests. npm audit أظهر صفر ثغرات عالية، وTypeScript/Production build نجحا.
+- Playwright: PR #5 9/9، PR #6 9/9، PR #7 9/9، PR #12 10/10. هذه smoke checks فقط وليست اختبار قبول شامل.
+- migration 015 و016 لا تزالان غير مطبقتين على Supabase الحية؛ سجلها الحالي 14 migration فقط.
+
+### مزامنة PR #12
+
+- فرع الملف الشخصي يتقدم على رأس PR #6 بثمانية commits ولا يتأخر عنه: ahead 8 / behind 0.
+- أعيد تصحيح Quality workflow في PR #12 للاحتفاظ بخدمة PostgreSQL 17 المعزولة. التشغيلات الخضراء المذكورة أعلاه تضمنت خطوة PostgreSQL بنجاح، لا مجرد قواعد وTypeScript.
+- يبقى PR #12 Draft لأن الخصوصية D-062 غير مكتملة، ولأن القبول بحسابات تطبيق حقيقية ورفع الصور لم يكتمل.
+
+### الحواجز التي تحتاج قراراً
+
+- D-062: لا يوجد نموذج أصدقاء. يلزم تحديد هل الصداقة متبادلة بطلب وقبول أم متابعة أحادية الاتجاه، مع تحديد ما الذي يبقى ظاهراً في leaderboard عندما يكون الملف خاصاً.
+- D-078/D-079: لا يوجد نموذج مجموعة أو عضويات أو أدوار أو دعوات جماعية. يلزم تحديد ما إذا كانت المجموعة كياناً مستقلاً عن التحدي قبل بناء مخططها.
+- لا يوجد Android acceptance أو اختبار حمل موثوق لنحو 50 مشاركاً.
+- لا تطبق migrations 015/016 على Supabase الحية ولا تدمج أي PR دون موافقة صريحة.
