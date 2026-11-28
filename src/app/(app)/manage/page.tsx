@@ -6,7 +6,7 @@ import { useApp } from "@/components/app-provider";
 import { Button, Card, Notice, PageTitle, LoadingState } from "@/components/ui";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 
-type MemberRow={user_id:string;display_name:string;avatar_url:string|null;role:"owner"|"moderator"|"assistant"|"member";permissions:string[];joined_at:string};
+type MemberRow={user_id:string;display_name:string;avatar_url:string|null;role:"owner"|"moderator"|"assistant"|"member"|null;permissions:string[]|null;joined_at:string};
 type JoinRequest={id:string;user_id:string;display_name:string;message:string;status:string;created_at:string};
 type GoalDraft={name:string;description:string;points:number;is_required:boolean;is_active:boolean};
 const permissions=[["manage_members","إدارة المشاركين"],["manage_rules","تعديل القواعد والأهداف"],["manage_join_requests","مراجعة طلبات الانضمام"],["moderate_posts","إدارة المنشورات والتعليقات"],["publish_posts","نشر الإعلانات الرسمية"],["complete_challenge","إنهاء التحدّي واعتماد النتائج"],["archive_challenge","أرشفة التحدّي"]];
@@ -66,7 +66,7 @@ export default function ManagePage(){
         const memberRows=(memberResult.data||[]) as MemberRow[];
         setMembers(memberRows);
         const drafts:Record<string,{role:MemberRow["role"];permissions:string[]}>={};
-        memberRows.forEach(m=>drafts[m.user_id]={role:m.role,permissions:m.permissions||[]});
+        memberRows.forEach(m=>drafts[m.user_id]={role:m.role??"member",permissions:m.permissions??[]});
         setMemberDrafts(drafts);
         setRequests(canRequests?(requestResult.data||[]) as JoinRequest[]:[]);
       } catch(cause) {
@@ -224,11 +224,11 @@ export default function ManagePage(){
     <Card style={{marginTop:14}}>
       <div className="settings-heading"><Users/><div><h3>المشاركون والصلاحيات</h3><p>تعيين مشرفين ومساعدين وتوزيع الصلاحيات حسب الحاجة.</p></div></div>
       {loading?<LoadingState/>:members.map(m=>{
-        const d=memberDrafts[m.user_id]||{role:m.role,permissions:m.permissions||[]};
+        const d=memberDrafts[m.user_id]||{role:m.role??"member",permissions:m.permissions??[]};
         const isOwner=m.role==="owner";
         return <div key={m.user_id} style={{borderTop:"1px solid var(--line)",padding:"13px 0",display:"grid",gap:9}}>
           <div style={{display:"flex",justifyContent:"space-between",gap:12,flexWrap:"wrap"}}>
-            <div><strong>{m.display_name}</strong><small style={{display:"block",color:"var(--muted)",fontSize:10}}>{isOwner?"مالك التحدّي":m.user_id===user?.id?"أنت":m.role}</small></div>
+            <div><strong>{m.display_name}</strong><small style={{display:"block",color:"var(--muted)",fontSize:10}}>{isOwner?"مالك التحدّي":m.user_id===user?.id?"أنت":m.role??"مشارك"}</small></div>
             {!isOwner&&(canAssign||(canMembers&&m.role==="member"))&&<Button variant="ghost" onClick={()=>removeMember(m.user_id)} busy={busy===m.user_id}><UserMinus size={14}/> إزالة</Button>}
           </div>
           {canAssign&&!isOwner&&<>

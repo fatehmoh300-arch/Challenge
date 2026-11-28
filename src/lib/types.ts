@@ -69,13 +69,13 @@ export type LeaderboardEntry = {
   display_name: string;
   avatar_url: string | null;
   points: number;
-  possible_points: number;
-  adherence_pct: number;
+  possible_points: number | null;
+  adherence_pct: number | null;
   competition_rank: number;
-  full_days: number;
-  habits_done: number;
-  pages_read: number;
-  best_streak: number;
+  full_days: number | null;
+  habits_done: number | null;
+  pages_read: number | null;
+  best_streak: number | null;
 };
 
 export type MyProgress = {

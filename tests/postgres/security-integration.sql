@@ -958,6 +958,159 @@ END;
 $declined_request_state$;
 COMMIT;
 
+-- D-082: regular challenge members see identity and points, not peer analytics
+-- or administrative role/permission metadata.
+BEGIN;
+SET LOCAL ROLE authenticated;
+SELECT pg_catalog.set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-000000000004', true);
+DO $member_competition_scope$
+DECLARE
+  v_role text;
+  v_permissions text[];
+  v_points integer;
+  v_possible integer;
+  v_adherence numeric;
+  v_full_days integer;
+  v_habits_done integer;
+  v_pages integer;
+  v_streak integer;
+BEGIN
+  SELECT role, permissions INTO v_role, v_permissions
+  FROM public.get_challenge_members('10000000-0000-0000-0000-000000000001'::uuid)
+  WHERE user_id = '00000000-0000-0000-0000-000000000001';
+
+  IF v_role IS NOT NULL OR v_permissions IS NOT NULL THEN
+    RAISE EXCEPTION 'Ordinary member received another participant role or permissions';
+  END IF;
+
+  SELECT points, possible_points, adherence_pct, full_days, habits_done, pages_read, best_streak
+  INTO v_points, v_possible, v_adherence, v_full_days, v_habits_done, v_pages, v_streak
+  FROM public.get_challenge_leaderboard('10000000-0000-0000-0000-000000000001'::uuid)
+  WHERE user_id = '00000000-0000-0000-0000-000000000001';
+
+  IF v_points IS NULL THEN
+    RAISE EXCEPTION 'Ordinary member could not see a peer competition score';
+  END IF;
+  IF v_possible IS NOT NULL OR v_adherence IS NOT NULL OR v_full_days IS NOT NULL
+    OR v_habits_done IS NOT NULL OR v_pages IS NOT NULL OR v_streak IS NOT NULL THEN
+    RAISE EXCEPTION 'Ordinary member received detailed peer analytics';
+  END IF;
+
+  SELECT possible_points, adherence_pct, full_days, habits_done, pages_read, best_streak
+  INTO v_possible, v_adherence, v_full_days, v_habits_done, v_pages, v_streak
+  FROM public.get_challenge_leaderboard('10000000-0000-0000-0000-000000000001'::uuid)
+  WHERE user_id = '00000000-0000-0000-0000-000000000004';
+
+  IF v_possible IS NULL OR v_adherence IS NULL OR v_full_days IS NULL
+    OR v_habits_done IS NULL OR v_pages IS NULL OR v_streak IS NULL THEN
+    RAISE EXCEPTION 'Participant could not see their own detailed competition metrics';
+  END IF;
+END;
+$member_competition_scope$;
+COMMIT;
+
+-- The owner has implicit member-management and analytics permissions.
+BEGIN;
+SET LOCAL ROLE authenticated;
+SELECT pg_catalog.set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-000000000001', true);
+DO $owner_competition_scope$
+DECLARE
+  v_role text;
+  v_permissions text[];
+  v_possible integer;
+  v_adherence numeric;
+BEGIN
+  SELECT role, permissions INTO v_role, v_permissions
+  FROM public.get_challenge_members('10000000-0000-0000-0000-000000000001'::uuid)
+  WHERE user_id = '00000000-0000-0000-0000-000000000002';
+
+  IF v_role <> 'assistant' OR NOT ('manage_rules' = ANY(v_permissions)) THEN
+    RAISE EXCEPTION 'Challenge owner could not inspect delegated role and permissions';
+  END IF;
+
+  SELECT possible_points, adherence_pct INTO v_possible, v_adherence
+  FROM public.get_challenge_leaderboard('10000000-0000-0000-0000-000000000001'::uuid)
+  WHERE user_id = '00000000-0000-0000-0000-000000000004';
+
+  IF v_possible IS NULL OR v_adherence IS NULL THEN
+    RAISE EXCEPTION 'Challenge owner could not inspect participant analytics';
+  END IF;
+END;
+$owner_competition_scope$;
+COMMIT;
+
+-- Member-management and analytics are independent delegated permissions.
+BEGIN;
+SET LOCAL ROLE authenticated;
+SELECT pg_catalog.set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-000000000001', true);
+SELECT public.set_challenge_member_access(
+  '10000000-0000-0000-0000-000000000001'::uuid,
+  '00000000-0000-0000-0000-000000000002'::uuid,
+  'assistant',
+  ARRAY['manage_rules', 'manage_join_requests', 'manage_members']::text[]
+);
+COMMIT;
+
+BEGIN;
+SET LOCAL ROLE authenticated;
+SELECT pg_catalog.set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-000000000002', true);
+DO $delegated_member_management_scope$
+DECLARE
+  v_role text;
+  v_permissions text[];
+  v_possible integer;
+BEGIN
+  SELECT role, permissions INTO v_role, v_permissions
+  FROM public.get_challenge_members('10000000-0000-0000-0000-000000000001'::uuid)
+  WHERE user_id = '00000000-0000-0000-0000-000000000003';
+
+  IF v_role <> 'moderator' OR NOT ('moderate_posts' = ANY(v_permissions)) THEN
+    RAISE EXCEPTION 'Delegated member manager could not inspect member roles and permissions';
+  END IF;
+
+  SELECT possible_points INTO v_possible
+  FROM public.get_challenge_leaderboard('10000000-0000-0000-0000-000000000001'::uuid)
+  WHERE user_id = '00000000-0000-0000-0000-000000000004';
+
+  IF v_possible IS NOT NULL THEN
+    RAISE EXCEPTION 'Member-management permission incorrectly granted analytics access';
+  END IF;
+END;
+$delegated_member_management_scope$;
+COMMIT;
+
+BEGIN;
+SET LOCAL ROLE authenticated;
+SELECT pg_catalog.set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-000000000001', true);
+SELECT public.set_challenge_member_access(
+  '10000000-0000-0000-0000-000000000001'::uuid,
+  '00000000-0000-0000-0000-000000000002'::uuid,
+  'assistant',
+  ARRAY['manage_rules', 'manage_join_requests', 'manage_members', 'view_analytics']::text[]
+);
+COMMIT;
+
+BEGIN;
+SET LOCAL ROLE authenticated;
+SELECT pg_catalog.set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-000000000002', true);
+DO $delegated_analytics_scope$
+DECLARE
+  v_possible integer;
+  v_adherence numeric;
+  v_pages integer;
+BEGIN
+  SELECT possible_points, adherence_pct, pages_read
+  INTO v_possible, v_adherence, v_pages
+  FROM public.get_challenge_leaderboard('10000000-0000-0000-0000-000000000001'::uuid)
+  WHERE user_id = '00000000-0000-0000-0000-000000000004';
+
+  IF v_possible IS NULL OR v_adherence IS NULL OR v_pages IS NULL THEN
+    RAISE EXCEPTION 'Delegated analytics manager could not inspect peer analytics';
+  END IF;
+END;
+$delegated_analytics_scope$;
+COMMIT;
+
 DO $social_acl$
 BEGIN
  IF pg_catalog.has_function_privilege('anon','public.follow_user(uuid)','EXECUTE')
