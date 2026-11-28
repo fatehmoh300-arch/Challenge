@@ -61,14 +61,14 @@ export default function CalendarPage() {
           .eq("challenge_id", challenge.id)
           .eq("user_id", user.id)
           .gte("log_date", challenge.start_date)
-          .lte("log_date", challenge.end_date)
-          .eq("review_status", "approved"),
+          .lte("log_date", challenge.end_date),
         sb.from("habit_completions")
           .select("habit_id,quantity,points_awarded,log_date,evidence_note,review_status")
           .eq("challenge_id", challenge.id)
           .eq("user_id", user.id)
           .gte("log_date", challenge.start_date)
-          .lte("log_date", challenge.end_date),
+          .lte("log_date", challenge.end_date)
+          .eq("review_status", "approved"),
       ]);
       if (!live) return;
       if (logResult.error) {
