@@ -1359,7 +1359,7 @@ WHERE challenge_id='10000000-0000-0000-0000-000000000001'
   AND user_id='00000000-0000-0000-0000-000000000004'
   AND habit_id='30000000-0000-0000-0000-000000000001'
   AND log_date=CURRENT_DATE - 1
-\\gset
+\gset
 SELECT pg_catalog.set_config('test.d083_member_completion_id', :'d083_member_completion_id', true);
 DO $d083_pending_insert$
 DECLARE v_status text; v_points integer; v_reviewer uuid; v_reviewed_at timestamptz; v_id uuid;
@@ -1473,7 +1473,7 @@ WHERE challenge_id='10000000-0000-0000-0000-000000000001'
   AND user_id='00000000-0000-0000-0000-000000000001'
   AND habit_id='30000000-0000-0000-0000-000000000001'
   AND log_date=CURRENT_DATE - 1
-\\gset
+\gset
 SELECT pg_catalog.set_config('test.d083_owner_completion_id', :'d083_owner_completion_id', true);
 DO $d083_owner_self_review$
 DECLARE v_id uuid;

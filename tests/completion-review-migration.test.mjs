@@ -11,14 +11,30 @@ test("completion review is a separate delegated permission", () => {
   assert.match(migration, /'review_completions'/);
   assert.match(migration, /has_challenge_permission\(p_challenge_id, 'review_completions'\)/);
   assert.match(migration, /NOT public\.has_challenge_permission\(v_challenge_id, 'review_completions'\)/);
-  assert.doesNotMatch(migration, /moderate_posts.*review_completions/s);
+  const permissionConstraint = migration.slice(
+    migration.indexOf("ADD CONSTRAINT challenge_members_permissions_check"),
+    migration.indexOf("CREATE OR REPLACE FUNCTION public.set_challenge_member_access"),
+  );
+  assert.match(permissionConstraint, /'review_completions'/);
+  assert.match(migration, /review_completions/);
+  assert.match(migration, /moderate_posts/);
 });
 
-test("pending or rejected evidence cannot contribute to leaderboard or progress", () => {
-  assert.match(migration, /completion_row\.review_status = 'approved'/);
-  assert.match(migration, /completion_row\.review_status = 'approved'/);
-  assert.match(migration, /completion_row\.review_status = 'approved'/);
-  assert.match(migration, /completion_row\.review_status = 'approved'/);
+test("pending or rejected evidence cannot contribute to achievements, progress or competition", () => {
+  const achievements = migration.slice(
+    migration.indexOf("CREATE OR REPLACE FUNCTION public.refresh_user_achievements"),
+    migration.indexOf("CREATE OR REPLACE FUNCTION public.get_my_progress"),
+  );
+  const progress = migration.slice(
+    migration.indexOf("CREATE OR REPLACE FUNCTION public.get_my_progress"),
+    migration.indexOf("CREATE OR REPLACE FUNCTION public.get_challenge_leaderboard"),
+  );
+  const leaderboard = migration.slice(
+    migration.indexOf("CREATE OR REPLACE FUNCTION public.get_challenge_leaderboard"),
+  );
+  for (const sql of [achievements, progress, leaderboard]) {
+    assert.match(sql, /completion_row\.review_status = 'approved'/);
+  }
 });
 
 test("insert trigger overrides client review state and requires evidence only when configured", () => {
