@@ -19,7 +19,11 @@ export default defineConfig({
   webServer: {
     command: 'npm run dev -- -p 3000',
     url: 'http://127.0.0.1:3000',
-    reuseExistingServer: true,
+    reuseExistingServer: false,
+    env: {
+      NEXT_PUBLIC_SUPABASE_URL: 'https://challenge-e2e.invalid',
+      NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: 'sb_publishable_e2e_only',
+    },
     timeout: 60000,
   },
 });
