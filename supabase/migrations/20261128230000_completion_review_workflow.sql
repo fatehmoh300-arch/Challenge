@@ -156,7 +156,12 @@ DECLARE
   v_active_until date;
   v_review_required boolean;
 BEGIN
-  PERFORM public.validate_user_day(new.challenge_id, new.user_id, new.log_date);
+  -- Validate participant identity/date only on a new submission. Review RPC
+  -- updates are performed by a different authorized reviewer and must not be
+  -- rejected as cross-user progress writes.
+  IF TG_OP = 'INSERT' THEN
+    PERFORM public.validate_user_day(new.challenge_id, new.user_id, new.log_date);
+  END IF;
 
   SELECT
     habit_row.is_fasting,
