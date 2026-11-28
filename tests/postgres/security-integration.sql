@@ -781,6 +781,38 @@ END;
 $profile_visibility_owner_only$;
 COMMIT;
 
+-- Direct profiles table reads must honor D-062, even for users in the same challenge.
+-- The existing challenge-member identity/leaderboard RPCs remain a separate,
+-- challenge-scoped product surface pending the visibility-scope decision.
+BEGIN;
+SET LOCAL ROLE authenticated;
+SELECT pg_catalog.set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-000000000004', true);
+DO $friend_profile_row_access$
+DECLARE v_rows integer;
+BEGIN
+ SELECT COUNT(*) INTO v_rows FROM public.profiles
+ WHERE id='00000000-0000-0000-0000-000000000001';
+ IF v_rows <> 1 THEN RAISE EXCEPTION 'Accepted friend could not read a friends-only profile row'; END IF;
+END;
+$friend_profile_row_access$;
+COMMIT;
+
+BEGIN;
+SET LOCAL ROLE authenticated;
+SELECT pg_catalog.set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-000000000005', true);
+SELECT public.follow_user('00000000-0000-0000-0000-000000000001'::uuid);
+DO $follower_profile_row_denied$
+DECLARE v_rows integer;
+BEGIN
+ SELECT COUNT(*) INTO v_rows FROM public.profiles
+ WHERE id='00000000-0000-0000-0000-000000000001';
+ IF v_rows <> 0 THEN RAISE EXCEPTION 'One-way follower read a friends-only profile row'; END IF;
+END;
+$follower_profile_row_denied$;
+COMMIT;
+
+
+
 SELECT pg_catalog.set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-000000000004', false);
 DO $friend_can_view$
 BEGIN
@@ -939,36 +971,6 @@ BEGIN
  IF v_rows <> 0 THEN RAISE EXCEPTION 'Declining a request created a friendship'; END IF;
 END;
 $declined_request_state$;
-COMMIT;
-
--- Direct profiles table reads must honor D-062, even for users in the same challenge.
--- The existing challenge-member identity/leaderboard RPCs remain a separate,
--- challenge-scoped product surface pending the visibility-scope decision.
-BEGIN;
-SET LOCAL ROLE authenticated;
-SELECT pg_catalog.set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-000000000004', true);
-DO $friend_profile_row_access$
-DECLARE v_rows integer;
-BEGIN
- SELECT COUNT(*) INTO v_rows FROM public.profiles
- WHERE id='00000000-0000-0000-0000-000000000001';
- IF v_rows <> 1 THEN RAISE EXCEPTION 'Accepted friend could not read a friends-only profile row'; END IF;
-END;
-$friend_profile_row_access$;
-COMMIT;
-
-BEGIN;
-SET LOCAL ROLE authenticated;
-SELECT pg_catalog.set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-000000000005', true);
-SELECT public.follow_user('00000000-0000-0000-0000-000000000001'::uuid);
-DO $follower_profile_row_denied$
-DECLARE v_rows integer;
-BEGIN
- SELECT COUNT(*) INTO v_rows FROM public.profiles
- WHERE id='00000000-0000-0000-0000-000000000001';
- IF v_rows <> 0 THEN RAISE EXCEPTION 'One-way follower read a friends-only profile row'; END IF;
-END;
-$follower_profile_row_denied$;
 COMMIT;
 
 DO $social_acl$
