@@ -15,6 +15,7 @@ const security = await read("../supabase/migrations/20261127143339_p0_security_s
 const membershipHardening = await read("../supabase/migrations/20261127150633_p0_revoke_direct_membership_goal_request_writes.sql");
 const commentFix = await read("../supabase/migrations/20261127150140_fix_comment_insert_policy.sql");
 const xp = await read("../supabase/migrations/20261128172000_separate_general_xp_from_competition.sql");
+const profileHardening = await read("../supabase/migrations/20261128183000_harden_profile_column_privileges.sql");
 
 function functionBlock(sql, functionName) {
   const start = sql.search(
@@ -206,4 +207,28 @@ test("challenge leaderboard RPC checks caller membership before returning compet
   const leaderboard = functionBlock(security, "get_challenge_leaderboard");
   assert.match(leaderboard, /IF\s+NOT\s+public\.is_challenge_member\(p_challenge_id\)\s+THEN/i);
   assert.match(leaderboard, /WHERE member_row\.challenge_id\s*=\s*p_challenge_id/i);
+});
+
+
+test("profile writes are limited to the signed-in user's display name", () => {
+  assert.match(
+    profileHardening,
+    /REVOKE INSERT, DELETE\s+ON TABLE public\.profiles\s+FROM PUBLIC, anon, authenticated/i,
+  );
+  assert.match(
+    profileHardening,
+    /REVOKE UPDATE\s+ON TABLE public\.profiles\s+FROM PUBLIC, anon, authenticated/i,
+  );
+  assert.match(
+    profileHardening,
+    /GRANT UPDATE\s*\(display_name\)\s+ON TABLE public\.profiles\s+TO authenticated/i,
+  );
+  assert.doesNotMatch(
+    profileHardening,
+    /GRANT UPDATE\s+ON TABLE public\.profiles\s+TO authenticated/i,
+  );
+  assert.match(
+    schema,
+    /CREATE POLICY profile_update_self[\s\S]*?FOR UPDATE TO authenticated[\s\S]*?USING\s*\(id\s*=\s*auth\.uid\(\)\)[\s\S]*?WITH CHECK\s*\(id\s*=\s*auth\.uid\(\)\)/i,
+  );
 });
