@@ -46,7 +46,8 @@ returns table(
 )
 language plpgsql stable security definer
 set search_path = ''
-as $$
+as $
+#variable_conflict use_column
 declare
   v_start date;
   v_end date;
