@@ -8,6 +8,7 @@ on:
       - fix/challenge-security-scoring-integrity
       - feat/competitive-self-profile
       - release/v1-rc1
+      - 'fix/**'
   push:
     branches:
       - main
