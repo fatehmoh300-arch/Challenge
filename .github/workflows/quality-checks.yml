@@ -17,6 +17,7 @@ on:
       - feat/competitive-self-profile
       - feat/social-relationships-privacy
       - 'release/**'
+      - 'fix/**'
   workflow_dispatch:
 
 permissions:
