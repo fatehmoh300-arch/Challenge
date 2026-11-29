@@ -26,8 +26,8 @@ const nav = [
   { href: "/settings", label: "الإعدادات", icon: Settings },
 ];
 
-const mobilePrimaryNav = nav.slice(0, 4);
-const mobileMoreNav = nav.slice(4);
+const mobilePrimaryNav = nav.filter(item => ["/dashboard", "/daily", "/challenges", "/profile"].includes(item.href));
+const mobileMoreNav = nav.filter(item => !mobilePrimaryNav.some(primary => primary.href === item.href));
 
 export function AppShell({ children }: { children: React.ReactNode }) {
   const { configured, loading, error, user, profile, challenge, challenges, selectChallenge, refresh } = useApp();
