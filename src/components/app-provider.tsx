@@ -1,7 +1,7 @@
 "use client";
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
-import type { Session, User } from "@supabase/supabase-js";
+import type { User } from "@supabase/supabase-js";
 import { getSupabaseBrowserClient, isSupabaseConfigured } from "@/lib/supabase/client";
 import type { Challenge, ChallengeHabit, ChallengeMembership, Profile } from "@/lib/types";
 
@@ -115,10 +115,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     if (!configured) { setLoading(false); return; }
     const supabase = getSupabaseBrowserClient();
-    void refresh();
-    const { data: listener } = supabase.auth.onAuthStateChange((_event, _session: Session | null) => {
-      window.setTimeout(() => void refresh(), 0);
+    const { data: listener } = supabase.auth.onAuthStateChange((event) => {
+      // Ignore initial hydration and token rotation; neither changes app data.
+      if (event !== "SIGNED_IN" && event !== "SIGNED_OUT" && event !== "USER_UPDATED") return;
+      window.setTimeout(() => { void refresh(); }, 0);
     });
+    void refresh();
     return () => listener.subscription.unsubscribe();
   }, [configured, refresh]);
 
