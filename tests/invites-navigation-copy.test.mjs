@@ -26,3 +26,11 @@ test("daily scoring explanation uses simple Arabic wording", async () => {
   assert.match(page, /لكل هدف عدد نقاط محدد/);
   assert.doesNotMatch(page, /حسب وزن كل هدف/);
 });
+
+
+test("accepting an invitation activates the newly joined challenge", async () => {
+  const page = await read("../src/app/invite/[token]/page.tsx");
+  assert.match(page, /rpc\("join_challenge"/);
+  assert.match(page, /refresh\(data as string\)/);
+  assert.match(page, /\/login\?next=\/invite\/\$\{token\}/);
+});
