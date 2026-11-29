@@ -269,3 +269,16 @@ This change is isolated on `fix/community-private-profile-identity`, based on PR
 - Playwright E2E، run `46254231632`: **15/15 ناجحة**. يشمل ذلك مسارات التطبيق وفحص شاشة الدخول والتبديل بين التسجيل والدخول ورسالة خطأ المصادقة عبر نقطة خدمة وهمية؛ لا يتضمن إنشاء حساب حقيقي أو إرسال بريد فعلي.
 - Vercel Preview: deployment `dpl_GVb4VAetzpqSodmPAJvcBdhpJjXc` أصبح `READY` على commit نفسه. استجاب مسارا `/login` و`/challenges` برمز HTTP 200. فحص `/challenges` دون جلسة مصادقة يعرض شاشة التحميل الأولية؛ لم يُجرَ دخول يدوي بحساب حقيقي في هذه الجلسة.
 - بقيت نقطة SMTP خارج الشفرة: لن يتمكن الصديق من التسجيل عبر بريد خارجي بشكل موثوق قبل إعداد خادم SMTP مخصص في مشروع Supabase التجريبي ثم في بيئة الإنتاج عند اعتماد النشر.
+
+
+## التحقق النهائي بعد إصلاح قبول الدعوة — 29 نوفمبر 2026
+
+رأس التغييرات: `cf825f76be77e41a943f8f59807d36dc8f6a3e5a`.
+
+- Quality Checks، run `46254567105`: **Success**. طبّقت جميع migrations في قاعدة PostgreSQL 17 مؤقتة ونجحت اختبارات التكامل والصلاحيات؛ `npm audit --audit-level=high` أظهر صفر ثغرات؛ اختبارات Node.js: **78/78**؛ TypeScript وNext.js Production Build نجحا.
+- Playwright E2E، run `46254561201`: **15/15** ناجحة، بما فيها اختبار شاشة التسجيل ورسالة خطأ المصادقة عبر endpoint وهمي، دون اتصال بقاعدة إنتاج.
+- Preview deployment: `dpl_7rEffUr2wjtu3eoVRvA6k6ZNMfYS` بحالة **READY** على نفس رأس التغييرات.
+- فحص HTTP من Vercel: المسارات `/login` و`/challenges` و`/invite/test-token` أعادت جميعها **200 OK**. هذا smoke test للمسارات وليس اختبار دخول بحساب حقيقي.
+- رابط Preview: `https://challenge-p7avq08y3-challenge16.vercel.app`.
+
+لا تزال هناك حاجة إلى اختبار دخول حقيقي بحساب المستخدم وصديق من بريد خارجي. سبب تعذّر وصول رسائل الصديق المرجّح هو إعداد SMTP الافتراضي، ولم يثبت من سجلات Auth أن صديقاً حاول التسجيل فعلاً. يجب إعداد SMTP مخصص قبل اختبار تسجيل الصديق؛ لم يتم تعطيل تأكيد البريد.
