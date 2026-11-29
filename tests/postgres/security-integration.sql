@@ -782,9 +782,8 @@ END;
 $profile_visibility_owner_only$;
 COMMIT;
 
--- Direct profiles table reads must honor D-062, even for users in the same challenge.
--- The existing challenge-member identity/leaderboard RPCs remain a separate,
--- challenge-scoped product surface pending the visibility-scope decision.
+-- Direct profile-row reads honor D-062. Challenge-scoped identity is a
+-- separate, limited projection intentionally available to current members under D-082.
 BEGIN;
 SET LOCAL ROLE authenticated;
 SELECT pg_catalog.set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-000000000004', true);
@@ -959,8 +958,18 @@ END;
 $declined_request_state$;
 COMMIT;
 
--- D-082: regular challenge members see identity and points, not peer analytics
--- or administrative role/permission metadata.
+-- D-082: regular challenge members see basic peer identity and points,
+-- but not private profile rows, peer analytics or administrative metadata.
+-- Make every challenge participant's profile explicitly private for this check.
+UPDATE public.profiles
+SET profile_visibility = 'private'
+WHERE id IN (
+  '00000000-0000-0000-0000-000000000001',
+  '00000000-0000-0000-0000-000000000002',
+  '00000000-0000-0000-0000-000000000003',
+  '00000000-0000-0000-0000-000000000004'
+);
+
 BEGIN;
 SET LOCAL ROLE authenticated;
 SELECT pg_catalog.set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-000000000004', true);
@@ -968,6 +977,8 @@ DO $member_competition_scope$
 DECLARE
   v_role text;
   v_permissions text[];
+  v_identity_name text;
+  v_profile_rows integer;
   v_points integer;
   v_possible integer;
   v_adherence numeric;
@@ -976,6 +987,22 @@ DECLARE
   v_pages integer;
   v_streak integer;
 BEGIN
+  -- The same private profile is not readable from the raw profiles table.
+  SELECT COUNT(*) INTO v_profile_rows
+  FROM public.profiles
+  WHERE id = '00000000-0000-0000-0000-000000000001';
+  IF v_profile_rows <> 0 THEN
+    RAISE EXCEPTION 'A challenge member read another participant private profile row';
+  END IF;
+
+  -- But the challenge-scoped RPC returns the approved identity projection.
+  SELECT display_name INTO v_identity_name
+  FROM public.get_challenge_members('10000000-0000-0000-0000-000000000001'::uuid)
+  WHERE user_id = '00000000-0000-0000-0000-000000000001';
+  IF v_identity_name IS NULL OR v_identity_name = '' THEN
+    RAISE EXCEPTION 'D-082 challenge identity was hidden by D-062 profile privacy';
+  END IF;
+
   SELECT role, permissions INTO v_role, v_permissions
   FROM public.get_challenge_members('10000000-0000-0000-0000-000000000001'::uuid)
   WHERE user_id = '00000000-0000-0000-0000-000000000001';

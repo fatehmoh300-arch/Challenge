@@ -54,18 +54,21 @@ export default function CommunityPage(){
         if(commentError)throw commentError;
         comments=((commentData||[]) as CommentRow[]).reverse();
       }
-      const userIds=[...new Set([...rawPosts.map(p=>p.author_id),...comments.map(c=>c.author_id)])];
-      let profileMap=new Map<string,string>();
-      if(userIds.length){
-        const {data:profileData,error:profileError}=await sb.from("profiles")
-          .select("id,display_name").in("id",userIds);
-        if(profileError)throw profileError;
-        profileMap=new Map((profileData||[]).map((p:{id:string;display_name:string})=>[p.id,p.display_name]));
-      }
+      // D-082: inside a challenge, members can see only the basic identity
+      // projection of other participants, independently of profile visibility.
+      // Do not read peer rows from profiles here: D-062 correctly hides private
+      // profiles from direct table queries.
+      const {data:memberIdentityData,error:memberIdentityError}=await sb.rpc(
+        "get_challenge_members",
+        {p_challenge_id:challenge.id},
+      );
+      if(memberIdentityError)throw memberIdentityError;
+      const identityRows=(memberIdentityData||[]) as {user_id:string;display_name:string}[];
+      const identityMap=new Map(identityRows.map(row=>[row.user_id,row.display_name]));
       const nextPosts=rawPosts.map(p=>({
         ...p,
-        author_name:profileMap.get(p.author_id)||"مشارك",
-        comments:comments.filter(c=>c.post_id===p.id).map(c=>({...c,author_name:profileMap.get(c.author_id)||"مشارك"})),
+        author_name:identityMap.get(p.author_id)||"مشارك",
+        comments:comments.filter(c=>c.post_id===p.id).map(c=>({...c,author_name:identityMap.get(c.author_id)||"مشارك"})),
       }));
       setPosts(previous=>append?[...previous,...nextPosts]:nextPosts);
       setPage(targetPage);

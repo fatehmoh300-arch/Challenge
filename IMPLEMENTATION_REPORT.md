@@ -226,3 +226,14 @@
 - أزيلت من واجهة الإنجازات أسماء المستويات وعتباتها الرقمية غير المعتمدة، وبقي عرض رصيد XP الممنوح فقط مع توضيح سبب عدم احتساب الأحداث المعلّقة.
 
 هذه الخطوة تفصل مصادر البيانات وتحفظ أثر أحداث XP دون تقرير وزنها أو تحديد أهلية نهائية نيابة عن صاحب المنتج. قبل تطبيق الترحيل، يلزم فحص دوال trigger وصلاحياتها على بيئة اختبار، والتحقق من أن قيمة الحالة `completed` وتوقيت تسجيل الإكمال يطابقان البيئة المستهدفة، ثم موافقة صاحب المشروع الصريحة على أي migration إنتاجية.
+
+## PR follow-up: D-082 challenge identity with private profiles
+
+A release-candidate review found that the challenge community feed fetched author names directly from `public.profiles`. That conflicts with the accepted visibility boundary: D-062 blocks direct reads of another user's private profile, while D-082 allows challenge members to see a limited in-challenge identity projection. The feed now uses the existing `get_challenge_members` RPC, which returns only the challenge-scoped identity fields to members; no schema or hosted database change is required.
+
+Regression coverage added:
+- A community-page contract test prevents the UI from returning to direct peer reads from `profiles`.
+- The PostgreSQL authorization integration test sets all participants' profiles to private and proves that a regular member cannot read a peer's raw profile row but can see the peer's name through the D-082 RPC.
+- Existing role and analytics privacy assertions remain in place.
+
+This change is isolated on `fix/community-private-profile-identity`, based on PR #15. It does not merge the PR or change any hosted Supabase/Vercel environment.
