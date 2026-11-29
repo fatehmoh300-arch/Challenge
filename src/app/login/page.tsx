@@ -20,7 +20,7 @@ function authErrorMessage(error: unknown) {
   if (code === "user_already_exists" || message.includes("user already registered")) return "هذا البريد مسجّل من قبل. انتقل إلى تسجيل الدخول.";
   if (code === "weak_password" || message.includes("password should be")) return "كلمة المرور ضعيفة. استخدم 8 أحرف على الأقل مع مزيج من الحروف والأرقام.";
   if (message.includes("failed to fetch") || message.includes("network") || message.includes("fetch")) return "تعذّر الاتصال بالخدمة. تحقق من الإنترنت ثم أعد المحاولة.";
-  if (/[\\u0600-\\u06FF]/.test(value.message || "")) return value.message!;
+  if (/[\u0600-\u06FF]/.test(value.message || "")) return value.message!;
   return "تعذّر إتمام العملية حالياً. تحقق من البيانات واتصال الإنترنت، ثم حاول مجدداً.";
 }
 
