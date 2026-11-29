@@ -3,7 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Layers3, Plus, Settings2, Users, CalendarDays, CheckCircle2 } from "lucide-react";
+import { Layers3, Plus, Settings2, Users, CalendarDays, CheckCircle2, Copy, Share2, Link2 } from "lucide-react";
 import { useApp } from "@/components/app-provider";
 import { Button, Card, Notice, PageTitle } from "@/components/ui";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
@@ -34,6 +34,9 @@ export default function ChallengesPage() {
   const [busy,setBusy] = useState(false);
   const [error,setError] = useState("");
   const [message,setMessage] = useState("");
+  const [inviteLinks,setInviteLinks] = useState<Record<string,string>>({});
+  const [inviteBusy,setInviteBusy] = useState("");
+  const [inviteMessage,setInviteMessage] = useState("");
 
   const joinByInvite=async()=>{
     setBusy(true);setError("");setMessage("");
@@ -46,6 +49,40 @@ export default function ChallengesPage() {
       router.push("/dashboard");
     }catch(e){setError(e instanceof Error?e.message:"تعذّر الانضمام. تحقق من رمز الدعوة وصلاحيته.");}
     finally{setBusy(false);}
+  };
+
+  const createInvite=async(challengeId:string)=>{
+    setInviteBusy(challengeId);setInviteMessage("");setError("");
+    try{
+      const {data,error:rpcError}=await getSupabaseBrowserClient().rpc("create_invitation",{
+        p_challenge_id:challengeId,p_expires_in_days:7
+      });
+      if(rpcError)throw rpcError;
+      const inviteUrl=`${window.location.origin}/invite/${String(data)}`;
+      setInviteLinks(prev=>({...prev,[challengeId]:inviteUrl}));
+      setInviteMessage("تم إنشاء رابط دعوة صالح لمدة 7 أيام. أرسله إلى صديقك.");
+    }catch(e){setError(e instanceof Error?e.message:"تعذّر إنشاء رابط الدعوة. تأكد أنك منظّم التحدّي.");}
+    finally{setInviteBusy("");}
+  };
+
+  const copyInvite=async(url:string)=>{
+    try{
+      await navigator.clipboard.writeText(url);
+      setInviteMessage("تم نسخ رابط الدعوة. أرسله إلى صديقك.");
+    }catch{
+      setInviteMessage("انسخ الرابط الظاهر في الخانة وأرسله إلى صديقك.");
+    }
+  };
+
+  const shareInvite=async(url:string)=>{
+    try{
+      if(navigator.share){
+        await navigator.share({title:"دعوة إلى تحدّي",text:"انضم إليّ في تحدّي على منصة تحدّي.",url});
+      }else await copyInvite(url);
+    }catch(e){
+      if(e instanceof Error && e.name==="AbortError") return;
+      await copyInvite(url);
+    }
   };
 
   const create=async()=>{
@@ -65,10 +102,10 @@ export default function ChallengesPage() {
 
   return <div>
     <PageTitle title="تحدياتي" subtitle="أنشئ مساحات مستقلة، وبدّل بينها دون إنشاء حسابات متعددة." action={<div style={{display:"flex",gap:8,flexWrap:"wrap"}}><Link className="btn btn-secondary" href="/explore">استكشاف التحديات</Link><Button onClick={()=>setShowForm(v=>!v)}><Plus size={16}/> تحدٍّ جديد</Button></div>}/>
-    {message&&<Notice tone="success">{message}</Notice>}
+    {message&&<Notice tone="success">{message}</Notice>}{inviteMessage&&<Notice tone="success">{inviteMessage}</Notice>}
     <Card style={{marginBottom:14}}>
       <h3 style={{marginTop:0}}>الانضمام إلى تحدٍّ خاص</h3>
-      <p className="muted-line">أدخل رمز الدعوة الذي أرسله المنظّم. يمكنك الانضمام إلى تحديات إضافية بالحساب نفسه.</p>
+      <p className="muted-line">الصق رمز الدعوة الذي أرسله المنظّم. يمكنك الانضمام إلى أكثر من تحدٍّ بالحساب نفسه.</p>
       <div style={{display:"flex",gap:8,flexWrap:"wrap"}}>
         <input className="text-input" style={{flex:"1 1 240px"}} value={inviteToken} onChange={e=>setInviteToken(e.target.value)} placeholder="الصق رمز الدعوة"/>
         <Button onClick={joinByInvite} busy={busy} disabled={!inviteToken.trim()}>انضم بالدعوة</Button>
@@ -101,6 +138,17 @@ export default function ChallengesPage() {
               <Link className="btn btn-ghost" href="/competition">الترتيب</Link>
             </div>
           </div>
+          {member?.role==="owner"&&<div style={{marginTop:14,paddingTop:13,borderTop:"1px solid var(--line)"}}>
+            <Button variant="secondary" onClick={()=>void createInvite(item.id)} busy={inviteBusy===item.id}><Share2 size={15}/> دعوة صديق</Button>
+            <p className="muted-line">أنشئ رابطاً وأرسله لصديقك؛ يفتح الرابط التحدّي ويطلب منه تسجيل الدخول أو إنشاء حساب.</p>
+            {inviteLinks[item.id]&&<div style={{display:"grid",gap:8,marginTop:9}}>
+              <input className="text-input" aria-label="رابط دعوة الصديق" readOnly value={inviteLinks[item.id]} onFocus={e=>e.currentTarget.select()}/>
+              <div style={{display:"flex",gap:8,flexWrap:"wrap"}}>
+                <Button variant="secondary" onClick={()=>void copyInvite(inviteLinks[item.id])}><Copy size={15}/> نسخ الرابط</Button>
+                <Button variant="ghost" onClick={()=>void shareInvite(inviteLinks[item.id])}><Link2 size={15}/> مشاركة</Button>
+              </div>
+            </div>}
+          </div>}
         </Card>;
       })}
     </div>
