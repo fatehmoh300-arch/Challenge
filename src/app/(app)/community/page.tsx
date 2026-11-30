@@ -1,14 +1,15 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { MessageCircle, Send, Trash2, Users } from "lucide-react";
+import { Heart, MessageCircle, Send, Trash2, Users, CornerDownRight } from "lucide-react";
 import { useApp } from "@/components/app-provider";
 import { Button, Card, Notice, PageTitle, LoadingState, EmptyState } from "@/components/ui";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 import { initials } from "@/lib/format";
 
-type CommentRow={id:string;post_id:string;challenge_id:string;author_id:string;content:string;created_at:string;author_name?:string};
-type PostRow={id:string;challenge_id:string;author_id:string;content:string;created_at:string;is_announcement:boolean;author_name?:string;comments:CommentRow[]};
+type CommentRow={id:string;post_id:string;challenge_id:string;author_id:string;parent_comment_id:string|null;content:string;created_at:string;author_name?:string;replies?:CommentRow[]};
+type PostRow={id:string;challenge_id:string;author_id:string;content:string;created_at:string;is_announcement:boolean;author_name?:string;comments:CommentRow[];reaction_count:number;reacted_by_me:boolean};
+type ReactionSummary={post_id:string;reaction_count:number;reacted_by_me:boolean};
 const PAGE_SIZE=25;
 const COMMENT_BATCH_LIMIT=500;
 
@@ -19,6 +20,8 @@ export default function CommunityPage(){
   const [content,setContent]=useState("");
   const [isAnnouncement,setIsAnnouncement]=useState(false);
   const [commentDrafts,setCommentDrafts]=useState<Record<string,string>>({});
+  const [replyDrafts,setReplyDrafts]=useState<Record<string,string>>({});
+  const [replyingTo,setReplyingTo]=useState("");
   const [page,setPage]=useState(0);
   const [hasMore,setHasMore]=useState(false);
   const [loading,setLoading]=useState(true);
@@ -46,7 +49,7 @@ export default function CommunityPage(){
       let comments:CommentRow[]=[];
       if(ids.length){
         const {data:commentData,error:commentError}=await sb.from("challenge_comments")
-          .select("id,post_id,challenge_id,author_id,content,created_at")
+          .select("id,post_id,challenge_id,author_id,parent_comment_id,content,created_at")
           .in("post_id",ids)
           .order("created_at",{ascending:false})
           .order("id",{ascending:false})
@@ -58,18 +61,36 @@ export default function CommunityPage(){
       // projection of other participants, independently of profile visibility.
       // Do not read peer rows from profiles here: D-062 correctly hides private
       // profiles from direct table queries.
-      const {data:memberIdentityData,error:memberIdentityError}=await sb.rpc(
-        "get_challenge_members",
-        {p_challenge_id:challenge.id},
-      );
-      if(memberIdentityError)throw memberIdentityError;
-      const identityRows=(memberIdentityData||[]) as {user_id:string;display_name:string}[];
+      const [memberIdentityResult,reactionResult]=await Promise.all([
+        sb.rpc("get_challenge_members",{p_challenge_id:challenge.id}),
+        sb.rpc("get_challenge_post_reaction_summary",{
+          p_challenge_id:challenge.id,p_post_ids:ids,
+        }),
+      ]);
+      if(memberIdentityResult.error)throw memberIdentityResult.error;
+      if(reactionResult.error)throw reactionResult.error;
+      const identityRows=(memberIdentityResult.data||[]) as {user_id:string;display_name:string}[];
       const identityMap=new Map(identityRows.map(row=>[row.user_id,row.display_name]));
-      const nextPosts=rawPosts.map(p=>({
-        ...p,
-        author_name:identityMap.get(p.author_id)||"مشارك",
-        comments:comments.filter(c=>c.post_id===p.id).map(c=>({...c,author_name:identityMap.get(c.author_id)||"مشارك"})),
-      }));
+      const reactionMap=new Map(
+        ((reactionResult.data||[]) as ReactionSummary[]).map(row=>[row.post_id,row]),
+      );
+      const nextPosts=rawPosts.map(p=>{
+        const postComments=comments.filter(c=>c.post_id===p.id);
+        const roots=postComments.filter(c=>!c.parent_comment_id);
+        return {
+          ...p,
+          author_name:identityMap.get(p.author_id)||"مشارك",
+          reaction_count:reactionMap.get(p.id)?.reaction_count||0,
+          reacted_by_me:reactionMap.get(p.id)?.reacted_by_me||false,
+          comments:roots.map(root=>({
+            ...root,
+            author_name:identityMap.get(root.author_id)||"مشارك",
+            replies:postComments
+              .filter(reply=>reply.parent_comment_id===root.id)
+              .map(reply=>({...reply,author_name:identityMap.get(reply.author_id)||"مشارك"})),
+          })),
+        };
+      });
       setPosts(previous=>append?[...previous,...nextPosts]:nextPosts);
       setPage(targetPage);
       setHasMore(rawPosts.length===PAGE_SIZE);
@@ -101,20 +122,34 @@ export default function CommunityPage(){
     finally{setBusy(false);}
   };
 
-  const comment=async(postId:string)=>{
+  const comment=async(postId:string,parentCommentId:string|null=null)=>{
     if(!user||!challenge)return;
-    const text=commentDrafts[postId]?.trim();
+    const text=(parentCommentId?replyDrafts[parentCommentId]:commentDrafts[postId])?.trim();
     if(!text)return;
     setBusy(true);setError("");setMessage("");
     try{
       const {error:e}=await sb.from("challenge_comments").insert({
-        post_id:postId,challenge_id:challenge.id,author_id:user.id,content:text,
+        post_id:postId,challenge_id:challenge.id,author_id:user.id,
+        parent_comment_id:parentCommentId,content:text,
       });
       if(e)throw e;
-      setCommentDrafts(v=>({...v,[postId]:""}));
+      if(parentCommentId){
+        setReplyDrafts(v=>({...v,[parentCommentId]:""}));
+        setReplyingTo("");
+      }else setCommentDrafts(v=>({...v,[postId]:""}));
       await load(0,false);
     }catch(cause){setError(cause instanceof Error?cause.message:"تعذّر إضافة التعليق.");}
     finally{setBusy(false);}
+  };
+
+  const toggleReaction=async(post:PostRow)=>{
+    const {data,error:e}=await sb.rpc("toggle_challenge_post_reaction",{p_post_id:post.id});
+    if(e){setError(e.message||"تعذّر تسجيل التفاعل.");return;}
+    const reacted=Boolean(data);
+    setPosts(rows=>rows.map(row=>row.id===post.id?{
+      ...row,reacted_by_me:reacted,
+      reaction_count:Math.max(0,row.reaction_count+(reacted?1:-1)),
+    }:row));
   };
 
   const removePost=async(id:string)=>{
@@ -147,11 +182,31 @@ export default function CommunityPage(){
             {(post.author_id===user?.id||canModerate)&&<button className="logout-button" aria-label="حذف المنشور" onClick={()=>void removePost(post.id)}><Trash2 size={15}/></button>}
           </div>
           <p style={{whiteSpace:"pre-wrap",lineHeight:1.9,fontSize:13,margin:"14px 0"}}>{post.content}</p>
+          <div className="community-post-actions">
+            <Button variant="secondary" onClick={()=>void toggleReaction(post)} aria-label={post.reacted_by_me?"إزالة الإعجاب":"إعجاب بالمنشور"}>
+              <Heart size={15} fill={post.reacted_by_me?"currentColor":"none"}/>
+              {post.reacted_by_me?"أعجبك":"إعجاب"} · {post.reaction_count}
+            </Button>
+          </div>
           <div style={{borderTop:"1px solid var(--line)",paddingTop:11}}>
-            {post.comments.map(c=><div key={c.id} style={{display:"flex",gap:8,alignItems:"flex-start",padding:"7px 0"}}>
-              <div className="avatar small">{initials(c.author_name)}</div>
-              <div style={{flex:1,background:"#f5f7fa",borderRadius:10,padding:"8px 10px"}}><strong style={{fontSize:11}}>{c.author_name}</strong><p style={{fontSize:11,lineHeight:1.7,margin:"3px 0 0",whiteSpace:"pre-wrap"}}>{c.content}</p></div>
-              {(c.author_id===user?.id||canModerate)&&<button className="logout-button" aria-label="حذف التعليق" onClick={()=>void removeComment(c.id)}><Trash2 size={13}/></button>}
+            {post.comments.map(c=><div key={c.id} className="community-comment-thread">
+              <div className="community-comment-row">
+                <div className="avatar small">{initials(c.author_name)}</div>
+                <div className="community-comment-bubble"><strong>{c.author_name}</strong><p>{c.content}</p></div>
+                {(c.author_id===user?.id||canModerate)&&<button className="logout-button" aria-label="حذف التعليق" onClick={()=>void removeComment(c.id)}><Trash2 size={13}/></button>}
+              </div>
+              <div className="community-reply-tools">
+                <button type="button" onClick={()=>setReplyingTo(v=>v===c.id?"":c.id)}><CornerDownRight size={13}/> رد</button>
+              </div>
+              {c.replies?.map(reply=><div key={reply.id} className="community-reply-row">
+                <div className="avatar small">{initials(reply.author_name)}</div>
+                <div className="community-comment-bubble"><strong>{reply.author_name}</strong><p>{reply.content}</p></div>
+                {(reply.author_id===user?.id||canModerate)&&<button className="logout-button" aria-label="حذف الرد" onClick={()=>void removeComment(reply.id)}><Trash2 size={13}/></button>}
+              </div>)}
+              {replyingTo===c.id&&<div className="community-reply-compose">
+                <input className="text-input" value={replyDrafts[c.id]||""} onChange={e=>setReplyDrafts(v=>({...v,[c.id]:e.target.value}))} maxLength={1200} placeholder="اكتب رداً على هذا التعليق…"/>
+                <Button variant="secondary" onClick={()=>void comment(post.id,c.id)} busy={busy} disabled={!(replyDrafts[c.id]||"").trim()}><Send size={14}/></Button>
+              </div>}
             </div>)}
             {post.comments.length===COMMENT_BATCH_LIMIT&&<small className="muted-line">عُرضت أحدث {COMMENT_BATCH_LIMIT} تعليقات في دفعة المنشورات الحالية.</small>}
             <div style={{display:"flex",gap:8,marginTop:8}}>

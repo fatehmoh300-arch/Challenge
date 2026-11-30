@@ -1925,6 +1925,155 @@ END;
 $notification_challenge_completed$;
 COMMIT;
 
+-- D- community: replies stay in one thread and likes are member-scoped.
+DO $community_reaction_acl$
+BEGIN
+  IF pg_catalog.has_table_privilege('anon','public.challenge_post_reactions','SELECT')
+     OR pg_catalog.has_table_privilege('authenticated','public.challenge_post_reactions','SELECT')
+     OR pg_catalog.has_table_privilege('authenticated','public.challenge_post_reactions','INSERT')
+     OR pg_catalog.has_table_privilege('authenticated','public.challenge_post_reactions','DELETE') THEN
+    RAISE EXCEPTION 'Browser roles have direct access to raw post reaction rows';
+  END IF;
+  IF pg_catalog.has_function_privilege('anon','public.get_challenge_post_reaction_summary(uuid,uuid[])','EXECUTE')
+     OR pg_catalog.has_function_privilege('anon','public.toggle_challenge_post_reaction(uuid)','EXECUTE') THEN
+    RAISE EXCEPTION 'Anonymous role can execute a community reaction RPC';
+  END IF;
+END;
+$community_reaction_acl$;
+
+-- User 1 owns the post and writes the root comment. User 4 replies.
+BEGIN;
+SET LOCAL ROLE authenticated;
+SELECT pg_catalog.set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-000000000001', true);
+INSERT INTO public.challenge_comments (
+  post_id,challenge_id,author_id,parent_comment_id,content
+) VALUES (
+  '20000000-0000-0000-0000-000000000005',
+  '10000000-0000-0000-0000-000000000004',
+  '00000000-0000-0000-0000-000000000001',
+  NULL,
+  'A root comment for the reply test'
+);
+SELECT id AS d028_root_comment_id
+FROM public.challenge_comments
+WHERE challenge_id='10000000-0000-0000-0000-000000000004'::uuid
+  AND author_id='00000000-0000-0000-0000-000000000001'::uuid
+  AND content='A root comment for the reply test'
+\gset
+SELECT pg_catalog.set_config('test.d028_root_comment_id', :'d028_root_comment_id', true);
+COMMIT;
+
+BEGIN;
+SET LOCAL ROLE authenticated;
+SELECT pg_catalog.set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-000000000004', true);
+INSERT INTO public.challenge_comments (
+  post_id,challenge_id,author_id,parent_comment_id,content
+) VALUES (
+  '20000000-0000-0000-0000-000000000005',
+  '10000000-0000-0000-0000-000000000004',
+  '00000000-0000-0000-0000-000000000004',
+  NULLIF(pg_catalog.current_setting('test.d028_root_comment_id',true),'')::uuid,
+  'A reply to the root comment'
+);
+SELECT id AS d028_reply_comment_id
+FROM public.challenge_comments
+WHERE challenge_id='10000000-0000-0000-0000-000000000004'::uuid
+  AND author_id='00000000-0000-0000-0000-000000000004'::uuid
+  AND content='A reply to the root comment'
+\gset
+SELECT pg_catalog.set_config('test.d028_reply_comment_id', :'d028_reply_comment_id', true);
+SELECT public.test_expect_sqlstate(
+  pg_catalog.format(
+    'INSERT INTO public.challenge_comments(post_id,challenge_id,author_id,parent_comment_id,content) VALUES (%L::uuid,%L::uuid,%L::uuid,%L::uuid,%L)',
+    '20000000-0000-0000-0000-000000000005',
+    '10000000-0000-0000-0000-000000000004',
+    '00000000-0000-0000-0000-000000000004',
+    :'d028_reply_comment_id',
+    'Nested reply should be rejected'
+  ),
+  ARRAY['P0001']::text[]
+);
+COMMIT;
+
+-- The post author receives the reply notification; the existing comments preference controls it.
+BEGIN;
+SET LOCAL ROLE authenticated;
+SELECT pg_catalog.set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-000000000001', true);
+DO $community_reply_notification$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM public.get_my_notifications(50)
+    WHERE notification_type='comment'
+      AND entity_type='comment'
+      AND entity_id=NULLIF(pg_catalog.current_setting('test.d028_reply_comment_id',true),'')::uuid
+  ) THEN
+    RAISE EXCEPTION 'Post author did not receive the reply notification';
+  END IF;
+END;
+$community_reply_notification$;
+COMMIT;
+
+-- A member can toggle their own reaction; only aggregate data is returned.
+BEGIN;
+SET LOCAL ROLE authenticated;
+SELECT pg_catalog.set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-000000000004', true);
+DO $community_reaction_toggle$
+DECLARE
+  v_added boolean;
+  v_removed boolean;
+  v_count integer;
+  v_reacted boolean;
+BEGIN
+  v_added := public.toggle_challenge_post_reaction('20000000-0000-0000-0000-000000000005'::uuid);
+  IF NOT v_added THEN RAISE EXCEPTION 'First reaction toggle should add a like'; END IF;
+  SELECT reaction_count,reacted_by_me INTO v_count,v_reacted
+  FROM public.get_challenge_post_reaction_summary(
+    '10000000-0000-0000-0000-000000000004'::uuid,
+    ARRAY['20000000-0000-0000-0000-000000000005'::uuid]
+  );
+  IF v_count <> 1 OR NOT v_reacted THEN
+    RAISE EXCEPTION 'Reaction summary did not include the current user';
+  END IF;
+  v_removed := public.toggle_challenge_post_reaction('20000000-0000-0000-0000-000000000005'::uuid);
+  IF v_removed THEN RAISE EXCEPTION 'Second reaction toggle should remove the like'; END IF;
+  SELECT reaction_count,reacted_by_me INTO v_count,v_reacted
+  FROM public.get_challenge_post_reaction_summary(
+    '10000000-0000-0000-0000-000000000004'::uuid,
+    ARRAY['20000000-0000-0000-0000-000000000005'::uuid]
+  );
+  IF v_count <> 0 OR v_reacted THEN
+    RAISE EXCEPTION 'Reaction summary did not reflect removal';
+  END IF;
+END;
+$community_reaction_toggle$;
+COMMIT;
+
+BEGIN;
+SET LOCAL ROLE authenticated;
+SELECT pg_catalog.set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-000000000001', true);
+DO $community_reaction_notification$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM public.get_my_notifications(50)
+    WHERE notification_type='post_reaction'
+      AND entity_type='post'
+      AND entity_id='20000000-0000-0000-0000-000000000005'::uuid
+  ) THEN
+    RAISE EXCEPTION 'Post author did not receive the reaction notification';
+  END IF;
+END;
+$community_reaction_notification$;
+COMMIT;
+
+BEGIN;
+SET LOCAL ROLE authenticated;
+SELECT pg_catalog.set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-000000000005', true);
+SELECT public.test_expect_sqlstate(
+  'SELECT * FROM public.get_challenge_post_reaction_summary(''10000000-0000-0000-0000-000000000004''::uuid,ARRAY[''20000000-0000-0000-0000-000000000005''::uuid])',
+  ARRAY['P0001']::text[]
+);
+COMMIT;
+
 -- Notification count and bulk-read remain scoped to the current user.
 BEGIN;
 SET LOCAL ROLE authenticated;

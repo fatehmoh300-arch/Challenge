@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
-  Bell, BellOff, CheckCheck, ChevronLeft, Clock3,
+  Bell, BellOff, CheckCheck, ChevronLeft, Clock3, Heart,
   MessageCircle, ShieldCheck, Sparkles, Trophy, Users
 } from "lucide-react";
 import { useApp } from "@/components/app-provider";
@@ -41,14 +41,19 @@ const preferenceOptions = [
 ];
 
 function notificationHref(row: NotificationRow) {
-  if (row.challenge_id) return `/challenges/${row.challenge_id}`;
+  if (row.notification_type === "comment" || row.notification_type === "post_reaction") return "/community";
+  if (row.notification_type === "join_request") return "/manage";
+  if (row.notification_type === "join_result") return "/challenges";
   if (row.notification_type.startsWith("friend_request")) return "/relationships";
   if (row.notification_type === "achievement") return "/achievements";
+  if (row.notification_type === "review_decision") return "/review";
+  if (row.challenge_id) return "/dashboard";
   return "/notifications";
 }
 
 function notificationIcon(type: string) {
   if (type === "comment") return <MessageCircle size={18}/>;
+  if (type === "post_reaction") return <Heart size={18}/>;
   if (type === "achievement") return <Sparkles size={18}/>;
   if (type === "competition_award") return <Trophy size={18}/>;
   if (type.startsWith("friend_request")) return <Users size={18}/>;
