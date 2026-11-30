@@ -1605,6 +1605,496 @@ SELECT public.test_expect_sqlstate(
 COMMIT;
 
 
+
+-- D-028: notification data, recipient isolation, preferences and event hooks.
+DO $notification_acl$
+BEGIN
+  IF pg_catalog.has_table_privilege('anon', 'public.user_notifications', 'SELECT')
+     OR pg_catalog.has_table_privilege('authenticated', 'public.user_notifications', 'INSERT')
+     OR pg_catalog.has_table_privilege('authenticated', 'public.user_notifications', 'UPDATE')
+     OR pg_catalog.has_table_privilege('authenticated', 'public.notification_preferences', 'UPDATE') THEN
+    RAISE EXCEPTION 'Browser roles have direct notification write/read access';
+  END IF;
+  IF pg_catalog.has_function_privilege('anon', 'public.get_my_notifications(integer)', 'EXECUTE')
+     OR pg_catalog.has_function_privilege('anon', 'public.mark_notification_read(uuid)', 'EXECUTE')
+     OR pg_catalog.has_function_privilege('anon', 'public.set_notification_preference(text,boolean)', 'EXECUTE') THEN
+    RAISE EXCEPTION 'Anonymous role can execute an authenticated notification RPC';
+  END IF;
+END;
+$notification_acl$;
+
+-- Existing accounts receive the quiet defaults; users can opt into comments.
+BEGIN;
+SET LOCAL ROLE authenticated;
+SELECT pg_catalog.set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-000000000001', true);
+DO $notification_defaults$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM public.get_my_notification_preferences()
+    WHERE preference_key = 'join_requests' AND enabled
+  ) THEN
+    RAISE EXCEPTION 'Join request notifications should be enabled by default';
+  END IF;
+  IF EXISTS (
+    SELECT 1 FROM public.get_my_notification_preferences()
+    WHERE preference_key = 'comments' AND enabled
+  ) THEN
+    RAISE EXCEPTION 'Comment notifications should be disabled by default';
+  END IF;
+END;
+$notification_defaults$;
+SELECT public.set_notification_preference('comments', true);
+COMMIT;
+
+-- Create a small, isolated fixture to exercise join requests and comments.
+INSERT INTO public.challenges (
+  id, title, owner_user_id, start_date, end_date, visibility, status,
+  join_mode, max_members, member_count
+) VALUES (
+  '10000000-0000-0000-0000-000000000004',
+  'Notification test challenge',
+  '00000000-0000-0000-0000-000000000001',
+  CURRENT_DATE - 1, CURRENT_DATE + 7, 'public', 'active', 'approval', 10, 2
+);
+
+INSERT INTO public.habits (
+  id,challenge_id,habit_key,name,description,sort_order,is_fasting,points,
+  is_required,is_active,active_from,active_until
+) VALUES (
+  '30000000-0000-0000-0000-000000000004',
+  '10000000-0000-0000-0000-000000000004',
+  'notification_goal','Notification goal','Notification test fixture',1,false,5,true,true,
+  CURRENT_DATE - 1,NULL
+);
+
+INSERT INTO public.challenge_members (challenge_id, user_id, role, permissions) VALUES
+  ('10000000-0000-0000-0000-000000000004','00000000-0000-0000-0000-000000000001','owner',ARRAY[]::text[]),
+  ('10000000-0000-0000-0000-000000000004','00000000-0000-0000-0000-000000000002','assistant',ARRAY['manage_join_requests']::text[]),
+  ('10000000-0000-0000-0000-000000000004','00000000-0000-0000-0000-000000000004','member',ARRAY[]::text[]);
+
+INSERT INTO public.challenge_posts (id, challenge_id, author_id, content) VALUES (
+  '20000000-0000-0000-0000-000000000005',
+  '10000000-0000-0000-0000-000000000004',
+  '00000000-0000-0000-0000-000000000001',
+  'Post for notification test'
+);
+
+-- User 5 requests to join. The owner and explicitly delegated assistant receive it.
+BEGIN;
+SET LOCAL ROLE authenticated;
+SELECT pg_catalog.set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-000000000005', true);
+SELECT public.request_join_challenge(
+  '10000000-0000-0000-0000-000000000004'::uuid,
+  'Please let me join'
+) AS d028_join_request_id \gset
+COMMIT;
+
+BEGIN;
+SET LOCAL ROLE authenticated;
+SELECT pg_catalog.set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-000000000001', true);
+DO $notification_owner_join_request$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM public.get_my_notifications(50)
+    WHERE notification_type = 'join_request'
+      AND challenge_id = '10000000-0000-0000-0000-000000000004'::uuid
+      AND NOT is_read
+  ) THEN
+    RAISE EXCEPTION 'Challenge owner did not receive the join-request notification';
+  END IF;
+END;
+$notification_owner_join_request$;
+COMMIT;
+
+BEGIN;
+SET LOCAL ROLE authenticated;
+SELECT pg_catalog.set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-000000000002', true);
+DO $notification_assistant_join_request$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM public.get_my_notifications(50)
+    WHERE notification_type = 'join_request'
+      AND challenge_id = '10000000-0000-0000-0000-000000000004'::uuid
+  ) THEN
+    RAISE EXCEPTION 'Delegated join-request manager did not receive a notification';
+  END IF;
+END;
+$notification_assistant_join_request$;
+COMMIT;
+
+-- The owner approves; only the requester receives the decision notification.
+BEGIN;
+SET LOCAL ROLE authenticated;
+SELECT pg_catalog.set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-000000000001', true);
+SELECT public.review_challenge_join_request(:'d028_join_request_id'::uuid, true);
+COMMIT;
+
+BEGIN;
+SET LOCAL ROLE authenticated;
+SELECT pg_catalog.set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-000000000005', true);
+DO $notification_join_result$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM public.get_my_notifications(50)
+    WHERE notification_type = 'join_result'
+      AND challenge_id = '10000000-0000-0000-0000-000000000004'::uuid
+      AND NOT is_read
+  ) THEN
+    RAISE EXCEPTION 'Requester did not receive the join decision';
+  END IF;
+END;
+$notification_join_result$;
+COMMIT;
+
+-- User 2 has comments disabled by default. Their participation in a thread
+-- must not create a comment notification for them later.
+BEGIN;
+SET LOCAL ROLE authenticated;
+SELECT pg_catalog.set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-000000000002', true);
+INSERT INTO public.challenge_comments (
+  post_id, challenge_id, author_id, content
+) VALUES (
+  '20000000-0000-0000-0000-000000000005',
+  '10000000-0000-0000-0000-000000000004',
+  '00000000-0000-0000-0000-000000000002',
+  'First thread comment; comments are disabled for this user'
+);
+COMMIT;
+
+-- A comment can notify the post author and the writer's other thread participants.
+BEGIN;
+SET LOCAL ROLE authenticated;
+SELECT pg_catalog.set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-000000000004', true);
+INSERT INTO public.challenge_comments (
+  post_id, challenge_id, author_id, content
+) VALUES (
+  '20000000-0000-0000-0000-000000000005',
+  '10000000-0000-0000-0000-000000000004',
+  '00000000-0000-0000-0000-000000000004',
+  'A comment for the notification integration test'
+);
+COMMIT;
+
+BEGIN;
+SET LOCAL ROLE authenticated;
+SELECT pg_catalog.set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-000000000001', true);
+SELECT id AS d028_comment_notification_id
+FROM public.get_my_notifications(50)
+WHERE notification_type = 'comment'
+  AND challenge_id = '10000000-0000-0000-0000-000000000004'::uuid
+ORDER BY created_at DESC
+LIMIT 1 \gset
+
+-- A different account cannot mark the owner's notification as read.
+COMMIT;
+BEGIN;
+SET LOCAL ROLE authenticated;
+SELECT pg_catalog.set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-000000000004', true);
+SELECT pg_catalog.set_config('test.d028_comment_notification_id', :'d028_comment_notification_id', true);
+DO $notification_read_isolation$
+DECLARE
+  v_changed boolean;
+  v_notification_id uuid := NULLIF(pg_catalog.current_setting('test.d028_comment_notification_id', true), '')::uuid;
+BEGIN
+  v_changed := public.mark_notification_read(v_notification_id);
+  IF v_changed THEN
+    RAISE EXCEPTION 'A non-recipient marked another account notification as read';
+  END IF;
+END;
+$notification_read_isolation$;
+COMMIT;
+
+BEGIN;
+SET LOCAL ROLE authenticated;
+SELECT pg_catalog.set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-000000000001', true);
+SELECT public.mark_notification_read(:'d028_comment_notification_id'::uuid);
+SELECT pg_catalog.set_config('test.d028_comment_notification_id', :'d028_comment_notification_id', true);
+DO $notification_read_state$
+DECLARE
+  v_notification_id uuid := NULLIF(pg_catalog.current_setting('test.d028_comment_notification_id', true), '')::uuid;
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM public.get_my_notifications(50)
+    WHERE id = v_notification_id AND is_read
+  ) THEN
+    RAISE EXCEPTION 'Recipient could not mark their own notification as read';
+  END IF;
+END;
+$notification_read_state$;
+COMMIT;
+
+-- New friend requests and acceptances create private social notifications.
+BEGIN;
+SET LOCAL ROLE authenticated;
+SELECT pg_catalog.set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-000000000004', true);
+SELECT public.send_friend_request('00000000-0000-0000-0000-000000000005'::uuid);
+COMMIT;
+
+BEGIN;
+SET LOCAL ROLE authenticated;
+SELECT pg_catalog.set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-000000000005', true);
+DO $notification_friend_request$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM public.get_my_notifications(50)
+    WHERE notification_type = 'friend_request'
+  ) THEN
+    RAISE EXCEPTION 'Friend-request recipient did not receive a notification';
+  END IF;
+END;
+$notification_friend_request$;
+COMMIT;
+
+-- Challenge extension is delivered to members, but never leaks to outsiders.
+UPDATE public.challenges
+SET end_date = end_date + 2
+WHERE id = '10000000-0000-0000-0000-000000000004';
+
+BEGIN;
+SET LOCAL ROLE authenticated;
+SELECT pg_catalog.set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-000000000004', true);
+DO $notification_extension$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM public.get_my_notifications(50)
+    WHERE notification_type = 'challenge_extended'
+      AND challenge_id = '10000000-0000-0000-0000-000000000004'::uuid
+  ) THEN
+    RAISE EXCEPTION 'Challenge member did not receive extension notification';
+  END IF;
+END;
+$notification_extension$;
+COMMIT;
+
+-- The opt-out is respected for a user who participated in the same thread.
+BEGIN;
+SET LOCAL ROLE authenticated;
+SELECT pg_catalog.set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-000000000002', true);
+DO $notification_comment_opt_out$
+BEGIN
+  IF EXISTS (
+    SELECT 1 FROM public.get_my_notifications(50)
+    WHERE notification_type = 'comment'
+      AND challenge_id = '10000000-0000-0000-0000-000000000004'::uuid
+  ) THEN
+    RAISE EXCEPTION 'Comment notification was created despite the recipient opting out';
+  END IF;
+END;
+$notification_comment_opt_out$;
+COMMIT;
+
+-- The participant receives the D-083 review decision generated by the secure RPC.
+BEGIN;
+SET LOCAL ROLE authenticated;
+SELECT pg_catalog.set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-000000000004', true);
+DO $notification_review_decision$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM public.get_my_notifications(50)
+    WHERE notification_type = 'review_decision'
+      AND challenge_id = '10000000-0000-0000-0000-000000000003'::uuid
+  ) THEN
+    RAISE EXCEPTION 'Participant did not receive the completion review decision';
+  END IF;
+END;
+$notification_review_decision$;
+COMMIT;
+
+-- The manager can complete a challenge and members receive the announcement.
+BEGIN;
+SET LOCAL ROLE authenticated;
+SELECT pg_catalog.set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-000000000001', true);
+SELECT public.set_challenge_status(
+  '10000000-0000-0000-0000-000000000004'::uuid, 'completed'
+);
+COMMIT;
+
+BEGIN;
+SET LOCAL ROLE authenticated;
+SELECT pg_catalog.set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-000000000004', true);
+DO $notification_challenge_completed$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM public.get_my_notifications(50)
+    WHERE notification_type = 'challenge_completed'
+      AND challenge_id = '10000000-0000-0000-0000-000000000004'::uuid
+  ) THEN
+    RAISE EXCEPTION 'Challenge member did not receive the completion announcement';
+  END IF;
+END;
+$notification_challenge_completed$;
+COMMIT;
+
+-- D- community: replies stay in one thread and likes are member-scoped.
+DO $community_reaction_acl$
+BEGIN
+  IF pg_catalog.has_table_privilege('anon','public.challenge_post_reactions','SELECT')
+     OR pg_catalog.has_table_privilege('authenticated','public.challenge_post_reactions','SELECT')
+     OR pg_catalog.has_table_privilege('authenticated','public.challenge_post_reactions','INSERT')
+     OR pg_catalog.has_table_privilege('authenticated','public.challenge_post_reactions','DELETE') THEN
+    RAISE EXCEPTION 'Browser roles have direct access to raw post reaction rows';
+  END IF;
+  IF pg_catalog.has_function_privilege('anon','public.get_challenge_post_reaction_summary(uuid,uuid[])','EXECUTE')
+     OR pg_catalog.has_function_privilege('anon','public.toggle_challenge_post_reaction(uuid)','EXECUTE') THEN
+    RAISE EXCEPTION 'Anonymous role can execute a community reaction RPC';
+  END IF;
+END;
+$community_reaction_acl$;
+
+-- User 1 owns the post and writes the root comment. User 4 replies.
+BEGIN;
+SET LOCAL ROLE authenticated;
+SELECT pg_catalog.set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-000000000001', true);
+INSERT INTO public.challenge_comments (
+  post_id,challenge_id,author_id,parent_comment_id,content
+) VALUES (
+  '20000000-0000-0000-0000-000000000005',
+  '10000000-0000-0000-0000-000000000004',
+  '00000000-0000-0000-0000-000000000001',
+  NULL,
+  'A root comment for the reply test'
+);
+SELECT id AS d028_root_comment_id
+FROM public.challenge_comments
+WHERE challenge_id='10000000-0000-0000-0000-000000000004'::uuid
+  AND author_id='00000000-0000-0000-0000-000000000001'::uuid
+  AND content='A root comment for the reply test'
+\gset
+SELECT pg_catalog.set_config('test.d028_root_comment_id', :'d028_root_comment_id', false);
+COMMIT;
+
+BEGIN;
+SET LOCAL ROLE authenticated;
+SELECT pg_catalog.set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-000000000004', true);
+INSERT INTO public.challenge_comments (
+  post_id,challenge_id,author_id,parent_comment_id,content
+) VALUES (
+  '20000000-0000-0000-0000-000000000005',
+  '10000000-0000-0000-0000-000000000004',
+  '00000000-0000-0000-0000-000000000004',
+  NULLIF(pg_catalog.current_setting('test.d028_root_comment_id',true),'')::uuid,
+  'A reply to the root comment'
+);
+SELECT id AS d028_reply_comment_id
+FROM public.challenge_comments
+WHERE challenge_id='10000000-0000-0000-0000-000000000004'::uuid
+  AND author_id='00000000-0000-0000-0000-000000000004'::uuid
+  AND content='A reply to the root comment'
+\gset
+SELECT pg_catalog.set_config('test.d028_reply_comment_id', :'d028_reply_comment_id', false);
+SELECT public.test_expect_sqlstate(
+  pg_catalog.format(
+    'INSERT INTO public.challenge_comments(post_id,challenge_id,author_id,parent_comment_id,content) VALUES (%L::uuid,%L::uuid,%L::uuid,%L::uuid,%L)',
+    '20000000-0000-0000-0000-000000000005',
+    '10000000-0000-0000-0000-000000000004',
+    '00000000-0000-0000-0000-000000000004',
+    :'d028_reply_comment_id',
+    'Nested reply should be rejected'
+  ),
+  ARRAY['P0001']::text[]
+);
+COMMIT;
+
+-- The post author receives the reply notification; the existing comments preference controls it.
+BEGIN;
+SET LOCAL ROLE authenticated;
+SELECT pg_catalog.set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-000000000001', true);
+DO $community_reply_notification$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM public.get_my_notifications(50)
+    WHERE notification_type='comment'
+      AND entity_type='comment'
+      AND entity_id=NULLIF(pg_catalog.current_setting('test.d028_reply_comment_id',true),'')::uuid
+  ) THEN
+    RAISE EXCEPTION 'Post author did not receive the reply notification';
+  END IF;
+END;
+$community_reply_notification$;
+COMMIT;
+
+-- A member can toggle their own reaction; only aggregate data is returned.
+BEGIN;
+SET LOCAL ROLE authenticated;
+SELECT pg_catalog.set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-000000000004', true);
+DO $community_reaction_toggle$
+DECLARE
+  v_added boolean;
+  v_removed boolean;
+  v_count integer;
+  v_reacted boolean;
+BEGIN
+  v_added := public.toggle_challenge_post_reaction('20000000-0000-0000-0000-000000000005'::uuid);
+  IF NOT v_added THEN RAISE EXCEPTION 'First reaction toggle should add a like'; END IF;
+  SELECT reaction_count,reacted_by_me INTO v_count,v_reacted
+  FROM public.get_challenge_post_reaction_summary(
+    '10000000-0000-0000-0000-000000000004'::uuid,
+    ARRAY['20000000-0000-0000-0000-000000000005'::uuid]
+  );
+  IF v_count <> 1 OR NOT v_reacted THEN
+    RAISE EXCEPTION 'Reaction summary did not include the current user';
+  END IF;
+  v_removed := public.toggle_challenge_post_reaction('20000000-0000-0000-0000-000000000005'::uuid);
+  IF v_removed THEN RAISE EXCEPTION 'Second reaction toggle should remove the like'; END IF;
+  SELECT reaction_count,reacted_by_me INTO v_count,v_reacted
+  FROM public.get_challenge_post_reaction_summary(
+    '10000000-0000-0000-0000-000000000004'::uuid,
+    ARRAY['20000000-0000-0000-0000-000000000005'::uuid]
+  );
+  IF v_count <> 0 OR v_reacted THEN
+    RAISE EXCEPTION 'Reaction summary did not reflect removal';
+  END IF;
+END;
+$community_reaction_toggle$;
+COMMIT;
+
+BEGIN;
+SET LOCAL ROLE authenticated;
+SELECT pg_catalog.set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-000000000001', true);
+DO $community_reaction_notification$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM public.get_my_notifications(50)
+    WHERE notification_type='post_reaction'
+      AND entity_type='post'
+      AND entity_id='20000000-0000-0000-0000-000000000005'::uuid
+  ) THEN
+    RAISE EXCEPTION 'Post author did not receive the reaction notification';
+  END IF;
+END;
+$community_reaction_notification$;
+COMMIT;
+
+BEGIN;
+SET LOCAL ROLE authenticated;
+SELECT pg_catalog.set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-000000000003', true);
+SELECT public.test_expect_sqlstate(
+  'SELECT * FROM public.get_challenge_post_reaction_summary(''10000000-0000-0000-0000-000000000004''::uuid,ARRAY[''20000000-0000-0000-0000-000000000005''::uuid])',
+  ARRAY['P0001']::text[]
+);
+COMMIT;
+
+-- Notification count and bulk-read remain scoped to the current user.
+BEGIN;
+SET LOCAL ROLE authenticated;
+SELECT pg_catalog.set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-000000000001', true);
+DO $notification_bulk_read$
+DECLARE v_before integer; v_changed integer; v_after integer;
+BEGIN
+  v_before := public.get_unread_notification_count();
+  v_changed := public.mark_all_notifications_read();
+  v_after := public.get_unread_notification_count();
+  IF v_before > 0 AND v_changed = 0 THEN
+    RAISE EXCEPTION 'Bulk mark-read did not update unread notifications';
+  END IF;
+  IF v_after <> 0 THEN
+    RAISE EXCEPTION 'Unread notification count did not reach zero after bulk read';
+  END IF;
+END;
+$notification_bulk_read$;
+COMMIT;
+
+
 DROP FUNCTION public.test_expect_sqlstate(text, text[]);
 
 \echo 'PASS: isolated PostgreSQL migration and authorization integration tests'

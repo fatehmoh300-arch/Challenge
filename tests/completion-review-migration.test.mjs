@@ -7,6 +7,27 @@ const migration = readFileSync(
   "utf8",
 );
 
+
+const managePage = readFileSync(
+  new URL("../src/app/(app)/manage/page.tsx", import.meta.url),
+  "utf8",
+);
+
+test("challenge management exposes the completion-review policy and reviewer queue", () => {
+  assert.match(managePage, /مراجعة إثباتات الإنجاز/);
+  assert.match(managePage, /اشتراط مراجعة إثبات الإنجاز قبل احتساب النقاط/);
+  assert.match(managePage, /set_challenge_completion_review/);
+  assert.match(managePage, /canRules&&<Card/);
+  assert.match(managePage, /canReviewCompletions&&<Card/);
+  assert.match(managePage, /get_completion_review_queue/);
+  assert.match(managePage, /reviewQueue\.map/);
+  assert.match(managePage, /row\.evidence_note/);
+  assert.match(managePage, /row\.points_snapshot/);
+  assert.match(managePage, /ملاحظة المراجع/);
+  assert.match(managePage, /review_habit_completion/);
+  assert.match(managePage, /p_reviewer_note:reviewNotes/);
+});
+
 test("completion review is a separate delegated permission", () => {
   assert.match(migration, /'review_completions'/);
   assert.match(migration, /has_challenge_permission\(p_challenge_id, 'review_completions'\)/);
