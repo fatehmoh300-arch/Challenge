@@ -31,7 +31,7 @@ test("post likes use private reaction rows and return only an aggregate", () => 
   assert.match(communityPage, /toggle_challenge_post_reaction/);
   assert.match(communityPage, /reaction_count/);
   assert.match(migration, /REVOKE ALL PRIVILEGES ON TABLE public\.challenge_post_reactions/);
-  assert.match(migration, /RETURN TABLE \(/);
+  assert.match(migration, /RETURNS TABLE \(/);
   assert.match(migration, /reacted_by_me boolean/);
   assert.match(postgresTests, /community_reaction_acl/);
   assert.match(postgresTests, /community_reaction_toggle/);

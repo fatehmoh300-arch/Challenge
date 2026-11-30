@@ -2067,7 +2067,7 @@ COMMIT;
 
 BEGIN;
 SET LOCAL ROLE authenticated;
-SELECT pg_catalog.set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-000000000005', true);
+SELECT pg_catalog.set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-000000000003', true);
 SELECT public.test_expect_sqlstate(
   'SELECT * FROM public.get_challenge_post_reaction_summary(''10000000-0000-0000-0000-000000000004''::uuid,ARRAY[''20000000-0000-0000-0000-000000000005''::uuid])',
   ARRAY['P0001']::text[]
