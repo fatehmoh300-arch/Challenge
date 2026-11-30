@@ -82,6 +82,7 @@ export default function NotificationsPage() {
   const [markingAll, setMarkingAll] = useState(false);
   const [openingId, setOpeningId] = useState("");
   const [error, setError] = useState("");
+  const [preferencesError, setPreferencesError] = useState("");
 
   useEffect(() => {
     let active = true;
@@ -96,13 +97,21 @@ export default function NotificationsPage() {
       ]);
       if (!active) return;
       if (feedResult.error) {
-        setError(feedResult.error.message || "تعذّر تحميل الإشعارات.");
+        const missingRpc = feedResult.error.code === "PGRST202" || /could not find the function/i.test(feedResult.error.message || "");
+        setError(missingRpc
+          ? "قاعدة البيانات لم تُجهّز بعد لمركز الإشعارات. يلزم تطبيق ترحيل notifications_center وتحديث مخطط API."
+          : feedResult.error.message || "تعذّر تحميل الإشعارات.");
       } else {
         setNotifications((feedResult.data || []) as NotificationRow[]);
       }
       if (preferenceResult.error) {
-        setError(current => current || preferenceResult.error.message || "تعذّر تحميل تفضيلات الإشعارات.");
+        const missingRpc = preferenceResult.error.code === "PGRST202" || /could not find the function/i.test(preferenceResult.error.message || "");
+        setPreferencesError(missingRpc
+          ? "تفضيلات الإشعارات غير متاحة بعد لأن ترحيل قاعدة البيانات لم يُطبّق."
+          : preferenceResult.error.message || "تعذّر تحميل تفضيلات الإشعارات.");
+        setPreferences([]);
       } else {
+        setPreferencesError("");
         setPreferences((preferenceResult.data || []) as Preference[]);
       }
       setLoading(false);
@@ -151,6 +160,7 @@ export default function NotificationsPage() {
   };
 
   const togglePreference = async (key: string, enabled: boolean) => {
+    if (preferencesError) return;
     setSavingPreference(key);
     setError("");
     const { error: rpcError } = await getSupabaseBrowserClient().rpc(
@@ -236,6 +246,7 @@ export default function NotificationsPage() {
           </div>
           <Bell size={19}/>
         </div>
+        {preferencesError && <Notice tone="warning">{preferencesError}</Notice>}
         {loading ? <LoadingState label="جارٍ تحميل التفضيلات…"/> : (
           <div className="notification-preferences">
             {preferenceOptions.map(option => {
@@ -249,7 +260,7 @@ export default function NotificationsPage() {
                 <input
                   type="checkbox"
                   checked={enabled}
-                  disabled={savingPreference === option.key}
+                  disabled={Boolean(preferencesError) || savingPreference === option.key}
                   onChange={event => void togglePreference(option.key, event.target.checked)}
                   aria-label={option.label}
                 />

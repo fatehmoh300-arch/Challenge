@@ -42,6 +42,9 @@ test("notification inbox and preference controls call authenticated RPCs", () =>
   assert.match(page, /mark_notification_read/);
   assert.match(page, /mark_all_notifications_read/);
   assert.match(page, /set_notification_preference/);
+  assert.match(page, /preferencesError/);
+  assert.match(page, /disabled=\{Boolean\(preferencesError\)/);
+  assert.match(page, /قاعدة البيانات لم تُجهّز بعد لمركز الإشعارات/);
   assert.match(page, /Push.*غير مفعّلة/);
   assert.match(page, /تعليقات/);
   assert.match(page, /طلبات الانضمام/);
