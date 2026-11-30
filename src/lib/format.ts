@@ -14,7 +14,15 @@ export function formatArabicDate(
   value: string,
   options: Intl.DateTimeFormatOptions = {},
 ) {
-  const date = new Date(`${value}T12:00:00+01:00`);
+  // Database date columns are YYYY-MM-DD, while auth timestamps include a time
+  // and timezone. Do not append a second time component to ISO timestamps.
+  const isDateOnly = /^\\d{4}-\\d{2}-\\d{2}$/.test(value);
+  const date = isDateOnly
+    ? new Date(`${value}T12:00:00+01:00`)
+    : new Date(value);
+
+  if (Number.isNaN(date.getTime())) return "—";
+
   return new Intl.DateTimeFormat("ar-DZ", {
     timeZone: "Africa/Algiers",
     ...options,
