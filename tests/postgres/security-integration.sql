@@ -1960,7 +1960,7 @@ WHERE challenge_id='10000000-0000-0000-0000-000000000004'::uuid
   AND author_id='00000000-0000-0000-0000-000000000001'::uuid
   AND content='A root comment for the reply test'
 \gset
-SELECT pg_catalog.set_config('test.d028_root_comment_id', :'d028_root_comment_id', true);
+SELECT pg_catalog.set_config('test.d028_root_comment_id', :'d028_root_comment_id', false);
 COMMIT;
 
 BEGIN;
@@ -1981,7 +1981,7 @@ WHERE challenge_id='10000000-0000-0000-0000-000000000004'::uuid
   AND author_id='00000000-0000-0000-0000-000000000004'::uuid
   AND content='A reply to the root comment'
 \gset
-SELECT pg_catalog.set_config('test.d028_reply_comment_id', :'d028_reply_comment_id', true);
+SELECT pg_catalog.set_config('test.d028_reply_comment_id', :'d028_reply_comment_id', false);
 SELECT public.test_expect_sqlstate(
   pg_catalog.format(
     'INSERT INTO public.challenge_comments(post_id,challenge_id,author_id,parent_comment_id,content) VALUES (%L::uuid,%L::uuid,%L::uuid,%L::uuid,%L)',
