@@ -29,6 +29,7 @@ export default function ManagePage(){
   const [requests,setRequests]=useState<JoinRequest[]>([]);
   const [reviewQueue,setReviewQueue]=useState<ReviewQueueRow[]>([]);
   const [reviewRequired,setReviewRequired]=useState(Boolean(challenge?.require_completion_review));
+  const [reviewNotes,setReviewNotes]=useState<Record<string,string>>({});
   const [memberDrafts,setMemberDrafts]=useState<Record<string,MemberDraft>>({});
   const [goalDrafts,setGoalDrafts]=useState<Record<string,GoalDraft>>({});
   const [goal,setGoal]=useState<GoalDraft>(emptyGoal);
@@ -123,10 +124,11 @@ export default function ManagePage(){
     setBusy(row.completion_id);setError("");setMessage("");
     try{
       const {error:e}=await sb.rpc("review_habit_completion",{
-        p_completion_id:row.completion_id,p_approve:approve,p_reviewer_note:""
+        p_completion_id:row.completion_id,p_approve:approve,p_reviewer_note:reviewNotes[row.completion_id]||""
       });
       if(e)throw e;
       setReviewQueue(prev=>prev.filter(item=>item.completion_id!==row.completion_id));
+      setReviewNotes(prev=>{const next={...prev};delete next[row.completion_id];return next;});
       setMessage(approve?"تم اعتماد الإنجاز وإضافة نقاطه إلى المنافسة.":"تم رفض الإثبات؛ لم تُحتسب نقاطه.");
     }catch(e){setError(e instanceof Error?e.message:"تعذّرت مراجعة الإنجاز.");}
     finally{setBusy("");}
@@ -277,6 +279,42 @@ export default function ManagePage(){
       })}
       {!canMembers&&<p className="muted-line">عرض الأعضاء متاح، لكن إزالة المشاركين تحتاج صلاحية إدارة العضوية.</p>}{canMembers&&!canAssign&&<p className="muted-line">يمكنك إزالة الأعضاء العاديين فقط؛ تعيين الأدوار والصلاحيات وإدارة المشرفين يبقيان بيد مالك التحدّي.</p>}
     </Card>
+
+    {canRules&&<Card style={{marginTop:14}}>
+      <div className="settings-heading"><ShieldCheck/><div><h3>مراجعة إثباتات الإنجاز</h3><p>يمكنك اشتراط وصف إثبات لكل إنجاز، ثم اعتماده من المالك أو من فوّضه صراحةً.</p></div></div>
+      <label className="checkbox-label" style={{alignItems:"flex-start",margin:"12px 0"}}>
+        <input type="checkbox" checked={reviewRequired} onChange={e=>setReviewRequired(e.target.checked)}/>
+        <span>اشتراط مراجعة إثبات الإنجاز قبل احتساب النقاط</span>
+      </label>
+      <p className="muted-line">{reviewRequired
+        ? "الإنجازات الجديدة ستبقى معلّقة، ولن تدخل في النقاط أو الترتيب حتى يعتمدها مالك التحدّي أو مراجع مفوّض."
+        : "تُعتمد الإنجازات الجديدة تلقائياً وتُحتسب نقاطها مباشرة."}</p>
+      <Button variant="secondary" onClick={saveReviewPolicy} busy={busy==="review-policy"} disabled={Boolean(busy)}>
+        <Save size={15}/> حفظ إعداد المراجعة
+      </Button>
+    </Card>}
+
+    {canReviewCompletions&&<Card style={{marginTop:14}}>
+      <div className="settings-heading"><ShieldCheck/><div><h3>طلبات مراجعة الإنجازات</h3><p>راجع وصف الإثبات قبل اعتماد النقاط أو رفضها. لا يمكنك مراجعة إنجازك الشخصي.</p></div></div>
+      {loading?<LoadingState label="جارٍ تحميل طلبات المراجعة…"/>:reviewQueue.length===0
+        ? <p className="muted-line">لا توجد إثباتات معلّقة للمراجعة حالياً.</p>
+        : <div style={{display:"grid",gap:12}}>
+            {reviewQueue.map(row=><div key={row.completion_id} style={{border:"1px solid var(--line)",borderRadius:13,padding:14,display:"grid",gap:9}}>
+              <div style={{display:"flex",justifyContent:"space-between",gap:10,flexWrap:"wrap"}}>
+                <div><strong>{row.display_name}</strong><small style={{display:"block",color:"var(--muted)"}}>{row.goal_name} · {row.log_date}</small></div>
+                <strong>{number(row.points_snapshot)} نقاط</strong>
+              </div>
+              <div style={{borderRadius:10,background:"var(--surface-soft)",padding:12,whiteSpace:"pre-wrap",overflowWrap:"anywhere"}}>{row.evidence_note}</div>
+              <label>ملاحظة المراجع (اختيارية)
+                <textarea className="text-input" rows={2} maxLength={500} value={reviewNotes[row.completion_id]||""} onChange={e=>setReviewNotes(prev=>({...prev,[row.completion_id]:e.target.value}))} placeholder="سبب القبول أو الرفض، إن لزم"/>
+              </label>
+              <div style={{display:"flex",gap:8,flexWrap:"wrap"}}>
+                <Button onClick={()=>decideCompletion(row,true)} busy={busy===row.completion_id} disabled={Boolean(busy)&&busy!==row.completion_id}><Check size={15}/> اعتماد الإنجاز</Button>
+                <Button variant="secondary" onClick={()=>decideCompletion(row,false)} busy={busy===row.completion_id} disabled={Boolean(busy)&&busy!==row.completion_id}><X size={15}/> رفض الإثبات</Button>
+              </div>
+            </div>)}
+          </div>}
+    </Card>}
 
     {canRequests&&<Card style={{marginTop:14}}>
       <div className="settings-heading"><Users/><div><h3>طلبات الانضمام</h3><p>مراجعة طلبات الانضمام إلى التحدّي العام.</p></div></div>
