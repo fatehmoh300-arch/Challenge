@@ -1,10 +1,9 @@
 "use client";
 
-import Link from "next/link";
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
-  Bell, BellOff, CheckCheck, ChevronLeft, CircleCheck, Clock3,
+  Bell, BellOff, CheckCheck, ChevronLeft, Clock3,
   MessageCircle, ShieldCheck, Sparkles, Trophy, Users
 } from "lucide-react";
 import { useApp } from "@/components/app-provider";
