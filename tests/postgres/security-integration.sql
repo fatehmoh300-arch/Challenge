@@ -1765,10 +1765,13 @@ COMMIT;
 BEGIN;
 SET LOCAL ROLE authenticated;
 SELECT pg_catalog.set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-000000000004', true);
+SELECT pg_catalog.set_config('test.d028_comment_notification_id', :'d028_comment_notification_id', true);
 DO $notification_read_isolation$
-DECLARE v_changed boolean;
+DECLARE
+  v_changed boolean;
+  v_notification_id uuid := NULLIF(pg_catalog.current_setting('test.d028_comment_notification_id', true), '')::uuid;
 BEGIN
-  v_changed := public.mark_notification_read(:'d028_comment_notification_id'::uuid);
+  v_changed := public.mark_notification_read(v_notification_id);
   IF v_changed THEN
     RAISE EXCEPTION 'A non-recipient marked another account notification as read';
   END IF;
@@ -1780,11 +1783,14 @@ BEGIN;
 SET LOCAL ROLE authenticated;
 SELECT pg_catalog.set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-000000000001', true);
 SELECT public.mark_notification_read(:'d028_comment_notification_id'::uuid);
+SELECT pg_catalog.set_config('test.d028_comment_notification_id', :'d028_comment_notification_id', true);
 DO $notification_read_state$
+DECLARE
+  v_notification_id uuid := NULLIF(pg_catalog.current_setting('test.d028_comment_notification_id', true), '')::uuid;
 BEGIN
   IF NOT EXISTS (
     SELECT 1 FROM public.get_my_notifications(50)
-    WHERE id = :'d028_comment_notification_id'::uuid AND is_read
+    WHERE id = v_notification_id AND is_read
   ) THEN
     RAISE EXCEPTION 'Recipient could not mark their own notification as read';
   END IF;

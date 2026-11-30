@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import { Activity, BarChart3, CalendarDays, CheckSquare, Home, LogOut, Settings, Trophy, ClipboardList, BookOpen, Layers3, Medal, MessageCircle, SlidersHorizontal, MoreHorizontal, UserRound, Users } from "lucide-react";
+import { Activity, BarChart3, Bell, CalendarDays, CheckSquare, Home, LogOut, Settings, Trophy, ClipboardList, BookOpen, Layers3, Medal, MessageCircle, SlidersHorizontal, MoreHorizontal, UserRound, Users } from "lucide-react";
 import { useApp } from "@/components/app-provider";
 import { LoadingState } from "@/components/ui";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
@@ -19,6 +19,7 @@ const nav = [
   { href: "/profile", label: "ملفي", icon: UserRound },
   { href: "/relationships", label: "العلاقات", icon: Users },
   { href: "/community", label: "المجتمع", icon: MessageCircle },
+  { href: "/notifications", label: "الإشعارات", icon: Bell },
   { href: "/manage", label: "إدارة التحدّي", icon: SlidersHorizontal },
   { href: "/calendar", label: "التقويم", icon: CalendarDays },
   { href: "/stats", label: "الإحصائيات", icon: BarChart3 },
@@ -34,6 +35,34 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   const pathname = usePathname();
   const [moreOpen, setMoreOpen] = useState(false);
+  const [unreadNotificationCount, setUnreadNotificationCount] = useState(0);
+
+  useEffect(() => {
+    if (!user?.id) {
+      setUnreadNotificationCount(0);
+      return;
+    }
+
+    let active = true;
+    const loadUnreadCount = async () => {
+      const { data, error: countError } = await getSupabaseBrowserClient()
+        .rpc("get_unread_notification_count");
+      if (active && !countError) {
+        const parsed = typeof data === "number" ? data : Number(data);
+        setUnreadNotificationCount(Number.isFinite(parsed) ? parsed : 0);
+      }
+    };
+
+    void loadUnreadCount();
+    const timer = window.setInterval(() => void loadUnreadCount(), 60000);
+    window.addEventListener("challenge-notifications-updated", loadUnreadCount);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+      window.removeEventListener("challenge-notifications-updated", loadUnreadCount);
+    };
+  }, [user?.id, pathname]);
+
   useLeaderboard(challenge?.id, user?.id, true);
 
   useEffect(() => {
@@ -54,7 +83,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       <div className="sidebar-bottom"><div className="profile-mini"><div className="avatar">{initials(profile?.display_name)}</div><div><strong>{profile?.display_name || "مشارك"}</strong><span>عضو في {challenges.length} تحدٍّ</span></div></div><button className="logout-button" onClick={logout} aria-label="تسجيل الخروج"><LogOut size={17} /></button></div>
     </aside>
     <main className="main-area">
-      <header className="topbar"><div><span className="eyebrow">المساحة النشطة</span><strong>{challenge.title}</strong></div><div className="topbar-right">{challenges.length > 1 && <select aria-label="تبديل التحدّي" value={challenge.id} onChange={e=>void selectChallenge(e.target.value)} className="text-input" style={{maxWidth:210,padding:"7px 9px",fontSize:11}}>{challenges.map(item=><option key={item.id} value={item.id}>{item.title}</option>)}</select>}<span className="live-dot">متصل</span><div className="avatar small">{initials(profile?.display_name)}</div></div></header>
+      <header className="topbar"><div><span className="eyebrow">المساحة النشطة</span><strong>{challenge.title}</strong></div><div className="topbar-right">{challenges.length > 1 && <select aria-label="تبديل التحدّي" value={challenge.id} onChange={e=>void selectChallenge(e.target.value)} className="text-input" style={{maxWidth:210,padding:"7px 9px",fontSize:11}}>{challenges.map(item=><option key={item.id} value={item.id}>{item.title}</option>)}</select>}<Link href="/notifications" aria-label={unreadNotificationCount ? `الإشعارات، ${unreadNotificationCount} غير مقروءة` : "الإشعارات"} title="الإشعارات" style={{position:"relative",display:"inline-flex",alignItems:"center",justifyContent:"center",width:38,height:38,border:"1px solid var(--line)",borderRadius:12,color:"var(--text)"}}><Bell size={18}/>{unreadNotificationCount>0&&<span style={{position:"absolute",top:-5,right:-5,minWidth:18,height:18,padding:"0 4px",borderRadius:20,background:"var(--red)",color:"#fff",fontSize:10,fontWeight:700,display:"grid",placeItems:"center"}}>{unreadNotificationCount>99?"99+":unreadNotificationCount}</span>}</Link><span className="live-dot">متصل</span><div className="avatar small">{initials(profile?.display_name)}</div></div></header>
       <div className="content-wrap">{children}<footer className="app-footer"><span>خطوات صغيرة، أثر كبير.</span><span>توقيت الجزائر · Africa/Algiers</span></footer></div>
     </main>
     <nav className="mobile-nav" aria-label="التنقل الرئيسي">
