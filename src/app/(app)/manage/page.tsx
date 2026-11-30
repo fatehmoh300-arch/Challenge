@@ -302,7 +302,7 @@ export default function ManagePage(){
             {reviewQueue.map(row=><div key={row.completion_id} style={{border:"1px solid var(--line)",borderRadius:13,padding:14,display:"grid",gap:9}}>
               <div style={{display:"flex",justifyContent:"space-between",gap:10,flexWrap:"wrap"}}>
                 <div><strong>{row.display_name}</strong><small style={{display:"block",color:"var(--muted)"}}>{row.goal_name} · {row.log_date}</small></div>
-                <strong>{number(row.points_snapshot)} نقاط</strong>
+                <strong>{row.points_snapshot.toLocaleString("ar-DZ")} نقاط</strong>
               </div>
               <div style={{borderRadius:10,background:"var(--surface-soft)",padding:12,whiteSpace:"pre-wrap",overflowWrap:"anywhere"}}>{row.evidence_note}</div>
               <label>ملاحظة المراجع (اختيارية)
